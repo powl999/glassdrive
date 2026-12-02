@@ -1,0 +1,6 @@
+.scratch/
+.gradle/
+build/
+local.properties
+*.keystore
+.idea/
