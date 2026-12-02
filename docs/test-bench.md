@@ -15,4 +15,4 @@ Verified 2026-12-03: the phone (Google Android Auto) connects by itself within ~
 `Plugged 5` (= Android Auto), video 1280x720 arrives and decodes with ffmpeg.
 
 Known issue: during the session the phone's Wi-Fi is on the dongle's network, so
-wireless adb drops. USB adb on this phone is stuck at "authorizing".
+wireless adb drops. Use USB adb (PC port usb:1-5).
