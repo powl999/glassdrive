@@ -59,7 +59,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         NotificationHub.onChange += onHub
         NotificationHub.onNew += onBanner
         undoFeatures = listOf(CameraScreen.install(this))
-        show(Screen.HOME)
+        show(if (SettingsScreen.choice(ctx, SettingsScreen.START) == "split") Screen.SPLIT else Screen.HOME)
         updateBadges()
     }
 
@@ -99,7 +99,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         else runCatching { ctx.startActivity(Voice.mapsIntent(dest)) }.onFailure { log("maps: $it") }
     }
 
-    fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.SPLIT) }
+    fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.SPLIT); SplitScreen.navigated(this) }
 
     /** Drops a cached screen so it is rebuilt on next show (e.g. after data changed). */
     fun invalidate(s: Screen) { screens.remove(s); if (current == s) show(s) }

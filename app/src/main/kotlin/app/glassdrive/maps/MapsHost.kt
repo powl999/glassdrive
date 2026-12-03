@@ -53,7 +53,7 @@ object MapsHost {
         } else {
             d.resize(w, h, useDpi); d.surface = surface
         }
-        if (started.add(pkg)) launch(ctx, pkg, null)
+        if (started.add(pkg)) launch(ctx, pkg, if (pkg == MAPS) pendingNav.also { pendingNav = null } else null)
         return true
     }
 
@@ -75,7 +75,11 @@ object MapsHost {
         shell("$move; am start --display $id $target; sleep 2; $move; true")
     }
 
-    fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
+    /** Destination asked for before Maps had a car display; started with it once the display exists. */
+    var pendingNav: String? = null
+        private set
+
+    fun navigate(ctx: Context, dest: String) { if (displays[MAPS] == null) pendingNav = dest else launch(ctx, MAPS, dest) }
 
     fun release() { displays.values.forEach { it.release() }; displays.clear(); started.clear() }
 

@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 class CarAppView(ctx: Context, private val host: CarAppHost, private val fallback: () -> View) : FrameLayout(ctx) {
 
     private val surfaceView = SurfaceView(ctx)
+    private var size: Pair<Int, Int>? = null
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onSingleTapUp(e: MotionEvent): Boolean { host.click(e.x, e.y); android.util.Log.i("GlassDrive", "car app click ${e.x},${e.y}"); return true }
@@ -25,8 +26,13 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
         addView(surfaceView, LayoutParams(-1, -1))
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
-            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) =
+            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+                // a resized pane: Blitzer.de aborts when its surface changes size under it, so hand over
+                // a fresh surface instead (hiding the view destroys the old one first)
+                if (size != null && size != w to hgt) { size = null; surfaceView.visibility = GONE; post { surfaceView.visibility = VISIBLE }; return }
+                size = w to hgt
                 host.surfaceAvailable(h.surface, w, hgt, resources.displayMetrics.densityDpi)
+            }
             override fun surfaceDestroyed(h: SurfaceHolder) = host.surfaceDestroyed()
         })
         host.onFailed = { post { failed = true; removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) } }
