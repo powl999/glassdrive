@@ -101,17 +101,9 @@ object AppsScreen {
         val phoneApp = { MapsView(ctx, shell.log, a.pkg) { refused(shell, a) } }
         val carLayout: () -> View = {
             when {
-                a.media != null -> SessionMediaView(shell, a.pkg, a.label)
-                MapsHost.permitted -> phoneApp()
+                MapsHost.permitted -> phoneApp() // the real app in landscape (Spotify etc. refuse every host but Google's)
+                a.media != null -> SessionMediaView(shell, a.pkg, a.label) // without Shizuku: controls from its session
                 else -> refused(shell, a)
-            }
-        }
-        if (a.media != null && MapsHost.permitted && !a.pkg.startsWith("in.melo")) {
-            listOf("Auto" to carLayout, "App" to phoneApp).forEach { (label, make) ->
-                header.addView(Glass.text(ctx, label, 15f, bold = true).apply {
-                    gravity = Gravity.CENTER; setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(8))
-                    Glass.pressable(this, 18) { show(make()) }
-                }, Glass.lp(Glass.WRAP, Glass.WRAP).apply { marginStart = ctx.dp(8) })
             }
         }
         col.addView(header)

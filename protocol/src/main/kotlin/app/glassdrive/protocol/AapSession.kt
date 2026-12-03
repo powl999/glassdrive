@@ -59,6 +59,8 @@ class AapSession(
         const val PING_RESPONSE = 0x0C
         const val SHUTDOWN_REQUEST = 0x0F
         const val SHUTDOWN_RESPONSE = 0x10
+        const val AUDIO_FOCUS_REQUEST = 0x12
+        const val AUDIO_FOCUS_NOTIFICATION = 0x13
     }
 
     private val io = Frames.Io(input, output)

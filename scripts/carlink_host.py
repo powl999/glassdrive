@@ -142,6 +142,8 @@ def main():
     threading.Thread(target=heartbeat, daemon=True).start()
 
     frames = 0
+    audio_n = 0
+    audio = open(os.path.join(a.out, "audio.pcm"), "wb")
     last_frame_req = time.time()
     end = time.time() + a.seconds
     cmd_file = os.path.join(a.out, "cmd")
@@ -176,7 +178,11 @@ def main():
                 d.command(CMD_FRAME)  # ask for a key frame now and then
                 last_frame_req = time.time()
         elif mtype == T_AUDIO:
-            pass
+            if len(p) > 12:  # decode type, volume, audio type, then PCM
+                audio.write(p[12:])
+                audio_n += 1
+                if audio_n == 1 or audio_n % 500 == 0:
+                    say(f"Audio type={struct.unpack('<I', p[:4])[0]} chunks={audio_n}")
         elif mtype in (T_COMMAND, T_PHASE, T_PLUGGED, T_UNPLUGGED, T_OPEN) and len(p) >= 4:
             say(f"{name} {struct.unpack('<I', p[:4])[0]} {p[4:].hex()}")
         else:

@@ -83,6 +83,16 @@ class PreviewActivity : Activity() {
                 }
                 s.log("test tap $x,$y")
             }
+            // 3 s of 440 Hz as media audio: checks the car audio path end to end
+            if (i.getBooleanExtra("tone", false)) kotlin.concurrent.thread {
+                val rate = 48000; val pcm = ShortArray(rate * 3) { (Math.sin(2 * Math.PI * 440 * it / rate) * 8000).toInt().toShort() }
+                val t = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+                    .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(pcm.size * 2).setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
+                t.write(pcm, 0, pcm.size); t.play(); Thread.sleep(3500); t.release()
+            }
             if (i.getBooleanExtra("mapsprobe", false)) app.glassdrive.maps.MapsProbe.run(s.ctx, s.log)
             i.getStringExtra("mapssnap")?.let { name -> app.glassdrive.maps.MapsProbe.snapshotAll(s.ctx, s.log) }
             // simulated GPS fix "lat,lon,kmh,bearing" for the speed-camera warner

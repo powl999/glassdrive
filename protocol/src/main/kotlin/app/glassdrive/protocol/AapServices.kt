@@ -12,6 +12,8 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         /** Video stream accepted: start encoding at this size, then [sendVideoConfig]/[sendVideoFrame]. */
         fun onVideoReady(config: HeadUnit.VideoConfig) {}
         fun onVideoFocus(focused: Boolean) {}
+        /** An audio sink (media/guidance/system) accepts PCM now: call [sendAudio]. */
+        fun onAudioReady(sink: HeadUnit.Audio) {}
         /** MotionEvent-style action (0 down, 1 up, 2 move, 5/6 pointer down/up); pointers as (id, x, y). */
         fun onTouch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>) {}
         fun onKey(keycode: Int, down: Boolean, longPress: Boolean) {}
@@ -50,7 +52,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val hu = HeadUnit.parse(sdr).also { headUnit = it }
         log("head unit: $hu")
         listener.onHeadUnit(hu)
-        listOfNotNull(hu.video?.channel, hu.input?.channel, hu.sensorChannel).forEach { ch ->
+        (listOfNotNull(hu.video?.channel, hu.input?.channel, hu.sensorChannel) + hu.audioSinks.map { it.channel }).forEach { ch ->
             s.send(AapSession.Ctrl.CHANNEL_OPEN_REQUEST, Pb.Writer().uint(1, 0).uint(2, ch.toLong()).toByteArray(),
                 channel = ch, control = true)
         }
@@ -60,7 +62,9 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val f = runCatching { Pb.parse(p) }.getOrDefault(emptyList())
         if (control) { opened(ch, type, f, p); return }
         val hu = headUnit
+        val sink = hu?.audioSinks?.firstOrNull { it.channel == ch }
         when {
+            sink != null -> audio(sink, type, f, p)
             hu?.video != null && ch == hu.video.channel -> video(hu.video, type, f, p)
             hu?.input != null && ch == hu.input.channel -> when (type) {
                 Msg.INPUT_EVENT -> input(f)
@@ -81,6 +85,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         log("ch$ch opened, status $status")
         if (status != 0) return
         val hu = headUnit ?: return
+        if (hu.audioSinks.any { it.channel == ch }) { s.send(Msg.SETUP, Pb.Writer().uint(1, 1).toByteArray(), channel = ch); return } // PCM
         when (ch) {
             hu.video?.channel -> s.send(Msg.SETUP, Pb.Writer().uint(1, 3).toByteArray(), channel = ch)
             hu.input?.channel -> {
@@ -92,6 +97,45 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
                 s.send(Msg.SENSOR_START_REQUEST, Pb.Writer().uint(1, it.toLong()).uint(2, 0).toByteArray(), channel = ch)
             }
         }
+    }
+
+    /** Per audio sink: ack window and whether the stream was started. */
+    private class AudioState(var unacked: Int = 0, var max: Int = 4, var started: Boolean = false, var sent: Long = 0)
+    private val audioStates = HashMap<Int, AudioState>()
+    private var focusRequested = false
+
+    private fun audio(sink: HeadUnit.Audio, type: Int, f: List<Pb.Field>, p: ByteArray) {
+        val st = synchronized(audioStates) { audioStates.getOrPut(sink.channel) { AudioState() } }
+        when (type) {
+            Msg.CONFIG -> {
+                synchronized(audioStates) { st.max = f.num(2).takeIf { it > 0 } ?: 4; st.started = true }
+                videoSession++
+                s.send(Msg.START, Pb.Writer().uint(1, videoSession.toLong()).uint(2, 0).toByteArray(), channel = sink.channel)
+                log("audio ch${sink.channel} type ${sink.type} ${sink.rate}/${sink.bits}/${sink.channels}: status ${f.num(1)} maxUnacked ${st.max}")
+                if (!focusRequested) { focusRequested = true; s.send(AapSession.Ctrl.AUDIO_FOCUS_REQUEST, Pb.Writer().uint(1, 1).toByteArray()) }
+                listener.onAudioReady(sink)
+            }
+            Msg.ACK -> synchronized(audioStates) { st.unacked = (st.unacked - f.num(2).coerceAtLeast(1)).coerceAtLeast(0) }
+            else -> log("audio ch${sink.channel} type 0x${type.toString(16)}: ${Pb.dump(p).trim()}")
+        }
+    }
+
+    /**
+     * One PCM chunk (the sink's own rate/format) to an audio channel. Never blocks: a chunk that
+     * does not fit the ack window is dropped, so a slow head unit costs audio, not the video.
+     */
+    fun sendAudio(channel: Int, timestampUs: Long, pcm: ByteArray): Boolean {
+        val st = synchronized(audioStates) { audioStates[channel] } ?: return false
+        synchronized(audioStates) {
+            if (!st.started || st.unacked >= st.max) return false
+            st.unacked++; st.sent++
+        }
+        val p = ByteArray(8 + pcm.size)
+        for (i in 0 until 8) p[i] = (timestampUs ushr (56 - 8 * i)).toByte()
+        pcm.copyInto(p, 8)
+        s.send(Msg.DATA_WITH_TIMESTAMP, p, channel = channel)
+        if (st.sent == 1L || st.sent % 1000 == 0L) log("audio ch$channel chunks sent: ${st.sent}")
+        return true
     }
 
     private fun video(v: HeadUnit.Video, type: Int, f: List<Pb.Field>, p: ByteArray) {

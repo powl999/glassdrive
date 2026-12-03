@@ -49,7 +49,9 @@ class CarLinkService : Service() {
         if (!running) {
             running = true
             logFile = java.io.File(filesDir, "glassdrive.log").also { if (it.length() > 2_000_000) it.delete() }
+            app.glassdrive.audio.CarAudio.restorePhone(this) // after a crash mid-drive
             thread(name = "car-link") { listenLoop() }
+            thread(name = "dhu-link") { dhuLoop() }
         }
         return START_STICKY
     }
@@ -93,6 +95,27 @@ class CarLinkService : Service() {
             // back off while the head unit keeps dropping us, so the phone is not reconnecting nonstop
             delay = if (System.currentTimeMillis() - lastGoodSession < 120_000) 5000 else minOf(delay * 2, 30_000)
             Thread.sleep(delay)
+        }
+    }
+
+    /**
+     * Android Auto's Desktop Head Unit (DHU) as a car: `adb forward tcp:5277 tcp:5277`, then
+     * `desktop-head-unit --adb=5277`. It speaks AAP straight over TCP, no Bluetooth or Wi-Fi.
+     */
+    private fun dhuLoop() {
+        val server = runCatching { java.net.ServerSocket(DHU_PORT, 1, java.net.InetAddress.getLoopbackAddress()) }
+            .onFailure { log("DHU port $DHU_PORT busy (Google Android Auto running?): ${it.message}") }.getOrNull() ?: return
+        log("waiting for the Desktop Head Unit on port $DHU_PORT")
+        server.use {
+            while (running) {
+                runCatching {
+                    it.accept().use { sock ->
+                        sock.soTimeout = 3000
+                        log("DHU connected")
+                        project(sock)
+                    }
+                }.onFailure { e -> if (running) log("DHU session: ${e.message ?: e}") }
+            }
         }
     }
 
@@ -173,6 +196,9 @@ class CarLinkService : Service() {
                     CarShell(ctx, ::log).also { shell = it }.root
                 }.also { it.start() }
             }
+            override fun onAudioReady(sink: HeadUnit.Audio) {
+                if (sink.type == 3) app.glassdrive.audio.CarAudio.start(this@CarLinkService, services, sink, notification(), ::log)
+            }
             override fun onVideoFocus(focused: Boolean) { if (focused) car?.keyFrame() }
             override fun onTouch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>) {
                 val input = services.headUnit?.input
@@ -186,6 +212,7 @@ class CarLinkService : Service() {
             session.run()
         } finally {
             car?.stop()
+            app.glassdrive.audio.CarAudio.stop() // also gives the phone its volume back
             android.os.Handler(mainLooper).post { shell?.dispose(); shell = null }
             if (System.currentTimeMillis() - sessionStart > 60_000 && session.stage == AapSession.Stage.STREAMING) lastGoodSession = System.currentTimeMillis()
             log("AAP ended at stage ${session.stage}")
@@ -246,6 +273,7 @@ class CarLinkService : Service() {
 
     companion object {
         const val ACTION_STOP = "app.glassdrive.STOP"
+        const val DHU_PORT = 5277
         private const val TAG = "GlassDrive"
         val history = ArrayList<String>()
         var listener: ((String) -> Unit)? = null

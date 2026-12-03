@@ -1,0 +1,148 @@
+package app.glassdrive.audio
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import app.glassdrive.maps.MapsHost
+import app.glassdrive.protocol.AapServices
+import app.glassdrive.protocol.HeadUnit
+import kotlin.concurrent.thread
+
+/**
+ * Phone audio into the car: captures what apps play for media (Melo, Spotify, …; Android only lets
+ * apps capture media/game/unknown usage) and streams it as PCM to the head unit's media sink.
+ * The capture consent is granted once through Shizuku (PROJECT_MEDIA app op), so no dialog in the car.
+ */
+object CarAudio {
+    private var projection: MediaProjection? = null
+    private var record: AudioRecord? = null
+    @Volatile private var running = false
+    private var pending: (() -> Unit)? = null
+    private var log: (String) -> Unit = {}
+
+    /** Starts streaming to [sink] (the media channel); asks for the projection first if needed. */
+    fun start(service: Service, services: AapServices, sink: HeadUnit.Audio, notification: android.app.Notification, log: (String) -> Unit) {
+        this.log = log
+        val go = {
+            service.startForeground(1, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            capture(service, services, sink)
+        }
+        if (projection != null) { go(); return }
+        if (!MapsHost.permitted) { log("car audio: needs Shizuku for the capture permission"); return }
+        pending = go
+        MapsHost.shell("appops set ${service.packageName} PROJECT_MEDIA allow && am start -n ${service.packageName}/app.glassdrive.audio.ProjectionActivity")
+    }
+
+    internal fun granted(activity: Activity, code: Int, data: Intent?) {
+        if (code != Activity.RESULT_OK || data == null) { log("car audio: capture not allowed"); pending = null; return }
+        val mpm = activity.getSystemService(MediaProjectionManager::class.java)
+        val run = pending ?: return
+        pending = null
+        // the service must be a media-projection foreground service before the token is used
+        Handler(Looper.getMainLooper()).post {
+            runCatching {
+                tokenCode = code; tokenData = data; manager = mpm
+                run()
+            }.onFailure { log("car audio start: $it") }
+        }
+    }
+
+    private var tokenCode = 0
+    private var tokenData: Intent? = null
+    private var manager: MediaProjectionManager? = null
+
+    @SuppressLint("MissingPermission")
+    private fun capture(service: Service, services: AapServices, sink: HeadUnit.Audio) {
+        val p = projection ?: manager?.getMediaProjection(tokenCode, tokenData!!)?.also { mp ->
+            mp.registerCallback(object : MediaProjection.Callback() { override fun onStop() { projection = null; stop() } }, Handler(Looper.getMainLooper()))
+            projection = mp
+        } ?: return
+        val stereo = sink.channels >= 2
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sink.rate)
+            .setChannelMask(if (stereo) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO).build()
+        val config = AudioPlaybackCaptureConfiguration.Builder(p)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA).addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN).build()
+        val chunk = sink.rate / 50 * (if (stereo) 4 else 2) // 20 ms
+        val r = AudioRecord.Builder().setAudioFormat(format).setAudioPlaybackCaptureConfig(config)
+            .setBufferSizeInBytes(chunk * 8).build()
+        record = r
+        running = true
+        r.startRecording()
+        mutePhone(service)
+        log("car audio: capturing ${sink.rate} Hz ${if (stereo) "stereo" else "mono"} to ch${sink.channel}")
+        thread(name = "car-audio") {
+            val buf = ByteArray(chunk)
+            var dropped = 0
+            while (running) {
+                val n = r.read(buf, 0, buf.size)
+                if (n <= 0) continue
+                if (!services.sendAudio(sink.channel, SystemClock.elapsedRealtimeNanos() / 1000, buf.copyOf(n)) && ++dropped % 500 == 0)
+                    log("car audio: $dropped chunks dropped")
+            }
+        }
+    }
+
+    fun stop() {
+        running = false
+        runCatching { record?.stop(); record?.release() }
+        record = null
+        appContext?.let(::restorePhone)
+    }
+
+    private var appContext: android.content.Context? = null
+    private const val PREFS = "car_audio"
+
+    /**
+     * Capture happens before the phone's volume, so the phone speaker is muted while the car plays
+     * the sound. The old volume is saved first and restored at the end (or at the next start after
+     * a crash, see [restorePhone]).
+     */
+    private fun mutePhone(ctx: android.content.Context) {
+        appContext = ctx.applicationContext
+        val am = ctx.getSystemService(android.media.AudioManager::class.java)
+        val prefs = ctx.getSharedPreferences(PREFS, 0)
+        if (!prefs.contains("volume")) prefs.edit().putInt("volume", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)).commit()
+        runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0) }
+        log("car audio: phone speaker muted")
+    }
+
+    fun restorePhone(ctx: android.content.Context) {
+        val prefs = ctx.getSharedPreferences(PREFS, 0)
+        if (!prefs.contains("volume")) return
+        val v = prefs.getInt("volume", 7)
+        runCatching { ctx.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0) }
+        prefs.edit().remove("volume").commit()
+        log("car audio: phone volume restored to $v")
+    }
+
+    /** Release the projection too (session over). */
+    fun release() { stop(); runCatching { projection?.stop() }; projection = null }
+}
+
+/** Invisible activity that asks for the capture token (auto-granted through the PROJECT_MEDIA app op). */
+class ProjectionActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 1)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        CarAudio.granted(this, resultCode, data)
+        finish()
+    }
+}
