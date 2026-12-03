@@ -101,7 +101,7 @@ object SplitScreen {
         }
         
         if (expandedMode) {
-            // Second app takes center stage, blitzer smaller on side
+            // Second app takes center stage, maps smaller beside it. Tap maps to collapse back.
             val appPane = secondAppPane?.invoke(shell)
             if (appPane != null) {
                 mainContainer.layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
