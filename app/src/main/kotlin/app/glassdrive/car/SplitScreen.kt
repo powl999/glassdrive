@@ -14,7 +14,19 @@ import app.glassdrive.notify.NotificationHub
  */
 object SplitScreen {
     /** Supplies the main pane (Maps / Melo); null = placeholder. Set by those features. */
-    var mainPane: ((CarShell) -> View?)? = { it.melo(full = false) }
+    var mainPane: ((CarShell) -> View?)? = { shell ->
+        if (app.glassdrive.maps.MapsHost.mapsInstalled(shell.ctx) && app.glassdrive.maps.MapsHost.available)
+            app.glassdrive.maps.MapsView(shell.ctx, shell.log) { mapsHint(shell) }
+        else shell.melo(full = false)
+    }
+
+    /** Shown in the map pane while GlassDrive has no Shizuku permission yet. */
+    fun mapsHint(shell: CarShell): View = Glass.vbox(shell.ctx, Gravity.CENTER).apply {
+        addView(Glass.icon(shell.ctx, R.drawable.ic_nav, 64f, Glass.BLUE))
+        addView(Glass.text(shell.ctx, "Karte braucht Shizuku", 22f, light = true).apply { gravity = Gravity.CENTER; setPadding(0, shell.ctx.dp(12), 0, 0) })
+        addView(Glass.text(shell.ctx, "Antippen und am Handy erlauben", 16f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER; setPadding(0, shell.ctx.dp(6), 0, 0) })
+        setOnClickListener { app.glassdrive.maps.MapsHost.requestPermission() }
+    }
     /** Supplies the speed-camera card; null = placeholder. */
     var cameraCard: ((CarShell) -> View)? = null
 

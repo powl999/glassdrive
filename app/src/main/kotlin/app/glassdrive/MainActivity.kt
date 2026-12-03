@@ -43,6 +43,10 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, PreviewActivity::class.java)) }
             })
             addView(Button(this@MainActivity).apply {
+                text = "Allow Shizuku (Maps in the car)"
+                setOnClickListener { app.glassdrive.maps.MapsHost.requestPermission() }
+            })
+            addView(Button(this@MainActivity).apply {
                 text = "Notification access"
                 setOnClickListener { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             })

@@ -94,7 +94,10 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     }
 
     /** Starts navigation; the Maps feature replaces this to show it in the car's map pane. */
-    var navigator: (String) -> Unit = { dest -> runCatching { ctx.startActivity(Voice.mapsIntent(dest)) }.onFailure { log("maps: $it") } }
+    var navigator: (String) -> Unit = { dest ->
+        if (app.glassdrive.maps.MapsHost.permitted) app.glassdrive.maps.MapsHost.launch(dest)
+        else runCatching { ctx.startActivity(Voice.mapsIntent(dest)) }.onFailure { log("maps: $it") }
+    }
 
     fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.SPLIT) }
 

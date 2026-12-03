@@ -38,3 +38,11 @@ included, and the frames arrived in GlassDrive (checked as a PNG).
   search and are passed as intents.
 - Maps keeps running as a normal app. Navigation voice is played by the phone (or by the car once
   GlassDrive streams audio).
+
+## Built (M6, 2026-12-03)
+
+`app/.../maps/MapsHost.kt` + `MapsView.kt`: GlassDrive asks Shizuku for permission once
+("Allow all the time"), creates the Maps display at the size of the split layout's main pane,
+starts Maps there, injects car touches via `IInputManager.injectInputEvent` (shell rights) and
+routes voice navigation ("navigiere nach …") into it. Without Shizuku the pane shows a hint
+(tap = request permission) and navigation opens Maps on the phone.

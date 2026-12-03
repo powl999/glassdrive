@@ -1,0 +1,29 @@
+package app.glassdrive.maps
+
+import android.content.Context
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.widget.FrameLayout
+
+/** Car UI pane showing Google Maps from [MapsHost]'s display; touches go to Maps. */
+class MapsView(ctx: Context, private val log: (String) -> Unit, private val fallback: () -> View) : FrameLayout(ctx) {
+    private val surfaceView = SurfaceView(ctx)
+    private var live = false
+
+    init {
+        addView(surfaceView, LayoutParams(-1, -1))
+        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) {}
+            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+                live = MapsHost.attach(context, h.surface, w, hgt, resources.displayMetrics.densityDpi, log)
+                if (!live) post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
+            }
+            override fun surfaceDestroyed(h: SurfaceHolder) { MapsHost.detach() }
+        })
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent) = live
+    override fun onTouchEvent(e: MotionEvent): Boolean { if (live) MapsHost.touch(e); return live }
+}
