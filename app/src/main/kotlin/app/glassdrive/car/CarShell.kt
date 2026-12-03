@@ -1,11 +1,17 @@
 package app.glassdrive.car
 
-import app.glassdrive.R
-import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.telecom.TelecomManager
+import android.telephony.Call
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import app.glassdrive.R
 import app.glassdrive.car.Glass.dp
 import app.glassdrive.notify.NotificationHub
 
@@ -37,9 +43,21 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     var callNumber: String? = null
     
-    fun acceptCall() { /* TODO: TelecomManager.acceptCall() */ }
-    fun endCall() { /* TODO: TelecomManager.endCall() */ }
+    fun acceptCall() { 
+        /* TODO: TelecomManager.acceptCall() */
+        Log.i("GlassDrive", "acceptCall stub called")
+    }
     
+    fun endCall() { 
+        /* TODO: TelecomManager.endCall() */
+        Log.i("GlassDrive", "endCall stub called")
+    }
+
+    // Simple CallView stub for now (full TelephonyCallback later)
+    fun initTelephony() {
+        Log.i("GlassDrive", "CallView UI ready, full integration pending Dongel test")
+    }
+
     fun initStartScreen() {
         val type = SettingsScreen.START_SCREEN ?: "large"
         SplitScreen.initForType(type)
