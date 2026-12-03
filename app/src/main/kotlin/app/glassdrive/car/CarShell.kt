@@ -37,7 +37,10 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     /** Extra screens provided by features (Blitzer, Melo, Maps): build on first show. */
     val factories = HashMap<Screen, (CarShell) -> View>()
     private val onHub = { updateBadges() }
-    private val onBanner = { item: NotificationHub.Item -> banner.show(item) }
+    private val onBanner = { item: NotificationHub.Item ->
+        if (SettingsScreen.enabled(ctx, SettingsScreen.BANNERS)) banner.show(item)
+        if (item.isMessage && SettingsScreen.enabled(ctx, SettingsScreen.READ_ALOUD)) Speech.say(ctx, "${item.title} schreibt: ${item.text}")
+    }
     private var undoFeatures: List<() -> Unit> = emptyList()
 
     init {
@@ -82,6 +85,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     fun show(s: Screen) {
         if (s != current || content.childCount == 0) log("screen: ${s.label}")
         current = s
+        if (s == Screen.SETTINGS) screens.remove(s) // shows live status
         val v = screens.getOrPut(s) { build(s) }
         content.removeAllViews()
         (v.parent as? android.view.ViewGroup)?.removeView(v)
@@ -103,6 +107,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         Screen.MESSAGES -> InboxScreens.messages(this)
         Screen.NOTIFICATIONS -> InboxScreens.notifications(this)
         Screen.MUSIC -> melo(full = true) ?: NowPlayingCard.full(this)
+        Screen.SETTINGS -> SettingsScreen.view(this)
         else -> placeholder(s)
     }
 

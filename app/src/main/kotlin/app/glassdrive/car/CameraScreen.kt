@@ -23,7 +23,7 @@ object CameraScreen {
             shell.log("camera warning: $text")
         }
         CameraWarner.onWarn += warn
-        CameraWarner.start(shell.ctx)
+        if (SettingsScreen.enabled(shell.ctx, SettingsScreen.CAMERAS)) CameraWarner.start(shell.ctx)
         return { CameraWarner.onWarn -= warn }
     }
 
