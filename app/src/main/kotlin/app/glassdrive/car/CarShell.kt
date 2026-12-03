@@ -104,7 +104,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         box.addView(badge, FrameLayout.LayoutParams(Glass.WRAP, Glass.WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.dp(6), ctx.dp(10), 0) })
         badges[s] = badge
         Glass.pressable(box, 22) {
-            if (s == Screen.SPLIT && SplitScreen.expandedMode) { SplitScreen.expandedMode = false; screens.remove(s) }
+            if (s == Screen.SPLIT && SplitScreen.expandedMode) { SplitScreen.setExpanded(this, false); return@pressable }
             show(s)
         }
         box.background = null
