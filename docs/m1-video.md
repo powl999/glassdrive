@@ -46,9 +46,10 @@ Raw response: `adb shell run-as app.glassdrive cat files/headunit.bin`.
 
 `app/.../car/`: `CarShell` (rail + screens + banner layer), `HomeScreen` (grid), `SplitScreen`
 (main pane + side column), `InboxScreens` (notification centre, messages with quick replies,
-dictation, read aloud), `NowPlayingCard` (MediaSession of the active player), `Banner` (8 s),
-`Voice` (German commands), `Glass` (design tokens, glass panels, glowing vector icons).
-Data: `notify/NotificationHub` (NotificationListenerService), `notify/MediaHub`.
+dictation, read aloud; notification centre slides in from the rail now), `NowPlayingCard`
+(MediaSession of the active player, expands to real app), `Banner` (8 s), `Voice` (German commands),
+`Glass` (design tokens, glass panels, glowing vector icons; touch targets ≥ 56 dp).
+Data: `notify/NotificationHub` (NotificationListenerService, call detection), `notify/MediaHub`.
 
 Preview without a car: `PreviewActivity` renders the car screen 1280x720 on the phone.
 `scripts/preview-shot.sh out.jpg --es screen MESSAGES` (extras: `screen`, `inject "Name|Text"`,

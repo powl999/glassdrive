@@ -10,6 +10,7 @@ import app.glassdrive.car.Glass.dp
 
 /** Speed-camera screen, split-layout card and warnings (banner + voice) for [CameraWarner]. */
 object CameraScreen {
+    var installed = false
 
     /** Hooks the warner into a car shell; returns an undo function. */
     fun install(shell: CarShell): () -> Unit {
@@ -22,9 +23,13 @@ object CameraScreen {
             Speech.say(shell.ctx, text)
             shell.log("camera warning: $text")
         }
+        installed = true
         CameraWarner.onWarn += warn
         if (SettingsScreen.enabled(shell.ctx, SettingsScreen.CAMERAS)) CameraWarner.start(shell.ctx)
-        return { CameraWarner.onWarn -= warn }
+        return { 
+            installed = false
+            CameraWarner.onWarn -= warn 
+        }
     }
 
     private fun round(d: Int) = if (d >= 100) d / 50 * 50 else d / 10 * 10
@@ -59,7 +64,7 @@ object CameraScreen {
                 addView(speed.apply { setPadding(0, ctx.dp(24), 0, 0) })
                 addView(status.apply { setPadding(0, ctx.dp(8), 0, 0) })
                 addView(toggle, Glass.lp(Glass.WRAP, Glass.WRAP).apply { topMargin = ctx.dp(28) })
-                addView(Glass.text(ctx, "Feste Blitzer: © OpenStreetMap-Mitwirkende (ODbL)", 13f, Glass.TEXT_DIM).apply { setPadding(0, ctx.dp(18), 0, 0) })
+                addView(Glass.text(ctx, "Feste Blitzer: © OpenStreetMap-Mitwirkende (ODbL)", 14f, Glass.TEXT_DIM).apply { setPadding(0, ctx.dp(18), 0, 0) })
             }, Glass.lp(0, Glass.WRAP, 1f))
         }
         val bind = { s: CameraWarner.State ->

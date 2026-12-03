@@ -12,13 +12,15 @@ streamed as H.264. Touch comes back from the car.
 |---|---|---|
 | M0 wireless bootstrap + AAP handshake (TLS, service discovery) | works with the real dongle | `docs/m0-result.md` |
 | M1 car screen video + touch | works with the real dongle | `docs/m1-video.md` |
-| M2 car UI: home grid, split layout, messages, notification centre, 8 s banner, voice, now playing | works (preview + dongle) | `docs/m1-video.md` (M2 section) |
+| M2 car UI: home grid, split layout, messages, notifications, 8 s banner, voice, now playing | works (preview + dongle) | `docs/m1-video.md` (M2 section) |
 | M3 speed cameras (OSM, Germany offline) | works (simulated drive) | `docs/m3-blitzer.md` |
 | M5 Melo hosted via the Car App Library | works with a Melo test build; needs Melo branch `glassdrive-host` merged | `docs/m5-melo-host.md` |
-| M6 Google Maps on a virtual display | feasible via Shizuku, **waiting for your go** | `docs/maps-feasibility.md` |
+| M6 Google Maps on a virtual display | feasible via Shizuku | `docs/maps-feasibility.md` |
+| 9A split like Coolwalk (media expands to app next to shrunk Maps/Blitzer) | works (device tested) | new doc `docs/m9-split.md` |
+| 9B notification centre slides in from the rail | works (device tested) | same as 9A |
+| 9C call overlay (answer/decline/hang up via TelecomManager) | works (simulated calls) | same as 9A |
 
-Not done yet: car audio over AAP (music and voice currently play wherever the phone routes them),
-the HU microphone, and Maps (M6).
+Open / ongoing: car audio over AAP, HU microphone, Maps integration details.
 
 ## Layout
 

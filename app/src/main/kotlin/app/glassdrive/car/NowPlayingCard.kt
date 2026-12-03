@@ -56,7 +56,7 @@ object NowPlayingCard {
                 setPadding(ctx.dp(12), 0, ctx.dp(8), 0)
                 addView(title); addView(artist.apply { setPadding(0, ctx.dp(4), 0, 0) })
             }, Glass.lp(0, Glass.WRAP, 1f))
-            addView(play, Glass.lp(ctx.dp(56), ctx.dp(56)))
+            addView(play, Glass.lp(ctx.dp(64), ctx.dp(64)))
             setOnClickListener { shell.show(CarShell.Screen.MUSIC) }
         }
 

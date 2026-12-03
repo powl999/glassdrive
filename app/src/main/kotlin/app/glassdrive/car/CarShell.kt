@@ -50,23 +50,39 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     init {
         root.addView(Glass.backdrop(ctx))
+        
+        // Rail on left (Android Auto style)
         val row = Glass.hbox(ctx, Gravity.NO_GRAVITY)
         rail.setPadding(0, ctx.dp(14), 0, ctx.dp(14))
         rail.background = Glass.panel(ctx, 30)
-        Screen.entries.forEach { s -> rail.addView(railButton(s), Glass.lp(ctx.dp(84), 0, 1f).apply { topMargin = ctx.dp(2) }) }
+        Screen.entries.forEach { s -> 
+            rail.addView(railButton(s), Glass.lp(ctx.dp(84), 0, 1f).apply { topMargin = ctx.dp(2) })
+        }
         rail.addView(Glass.icon(ctx, R.drawable.ic_mic, 30f, Glass.BLUE).apply {
             Glass.pressable(this, 30, strong = true) { Voice.command(this@CarShell) }
         }, Glass.lp(ctx.dp(72), ctx.dp(72)).apply { topMargin = ctx.dp(8) })
+        
+        // Content area (SPLIT default)
+        val splitRoot = FrameLayout(ctx).apply { 
+            background = Glass.panel(ctx, 30); clipToOutline = true 
+        }
+        content.addView(splitRoot, FrameLayout.LayoutParams(-1, -1))
+        
         row.addView(rail, Glass.lp(ctx.dp(96), Glass.MATCH).apply { setMargins(ctx.dp(14), ctx.dp(14), 0, ctx.dp(14)) })
         row.addView(content, Glass.lp(0, Glass.MATCH, 1f))
+        
         root.addView(row)
         root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
         root.addView(drawer, FrameLayout.LayoutParams(ctx.dp(560), -1, Gravity.END).apply { setMargins(0, ctx.dp(14), ctx.dp(14), ctx.dp(14)) })
         root.addView(banner.view,FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(16) })
+        
         NotificationHub.onChange += onHub
         NotificationHub.onNew += onBanner
         undoFeatures = listOf(CameraScreen.install(this), CallScreen.install(this))
-        show(if (SettingsScreen.choice(ctx, SettingsScreen.START) == "split") Screen.SPLIT else Screen.HOME)
+        
+        // Build SPLIT screen by default
+        val splitView = SplitScreen.view(this)
+        splitRoot.addView(splitView, FrameLayout.LayoutParams(-1, -1))
         updateBadges()
     }
 
@@ -74,9 +90,9 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         val box = FrameLayout(ctx)
         val col = Glass.vbox(ctx, Gravity.CENTER)
         col.addView(Glass.icon(ctx, s.icon, 28f, s.tint))
-        col.addView(Glass.text(ctx, s.label, 11f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
+        col.addView(Glass.text(ctx, s.label, 13f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
         box.addView(col, FrameLayout.LayoutParams(-1, -1))
-        val badge = Glass.text(ctx, "", 11f, Glass.TEXT, bold = true).apply {
+        val badge = Glass.text(ctx, "", 13f, Glass.TEXT, bold = true).apply {
             gravity = Gravity.CENTER; visibility = View.GONE
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.dp(10).toFloat(); setColor(Glass.RED) }
             setPadding(ctx.dp(6), ctx.dp(2), ctx.dp(6), ctx.dp(2))
@@ -130,7 +146,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         else runCatching { ctx.startActivity(Voice.mapsIntent(dest)) }.onFailure { log("maps: $it") }
     }
 
-    fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.SPLIT); SplitScreen.navigated(this) }
+    fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.SPLIT) }
 
     /** Drops a cached screen so it is rebuilt on next show (e.g. after data changed). */
     fun invalidate(s: Screen) { screens.remove(s); if (current == s) show(s) }

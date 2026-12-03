@@ -33,7 +33,7 @@ object InboxScreens {
             addView(Glass.icon(ctx, if (it.isMessage) R.drawable.ic_chat else R.drawable.ic_bell, 26f, if (it.isMessage) Glass.YELLOW else Glass.GREEN), Glass.lp(ctx.dp(44), ctx.dp(44)))
             addView(Glass.vbox(ctx).apply {
                 setPadding(ctx.dp(12), 0, ctx.dp(8), 0)
-                addView(Glass.text(ctx, "${it.app} · ${ago(it.time)}", 13f, Glass.TEXT_DIM))
+                addView(Glass.text(ctx, "${it.app} · ${ago(it.time)}", 15f, Glass.TEXT_DIM))
                 addView(Glass.text(ctx, it.title, 18f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, ctx.dp(4), 0, 0) })
                 addView(Glass.text(ctx, it.text, 16f, Glass.TEXT_DIM).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, ctx.dp(3), 0, 0) })
             }, Glass.lp(0, Glass.WRAP, 1f))
@@ -59,7 +59,7 @@ object InboxScreens {
             list.addView(Glass.vbox(ctx).apply {
                 setPadding(ctx.dp(16), ctx.dp(12), ctx.dp(16), ctx.dp(12))
                 addView(Glass.text(ctx, c.title, 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                addView(Glass.text(ctx, "${c.app} · ${ago(c.time)}", 13f, Glass.TEXT_DIM).apply { setPadding(0, ctx.dp(3), 0, 0) })
+                addView(Glass.text(ctx, "${c.app} · ${ago(c.time)}", 15f, Glass.TEXT_DIM).apply { setPadding(0, ctx.dp(3), 0, 0) })
                 Glass.pressable(this, 20, strong = c == sel) { selected = c.key; shell.invalidate(CarShell.Screen.MESSAGES) }
             }, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = ctx.dp(8) })
         }
