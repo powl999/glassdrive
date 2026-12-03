@@ -78,7 +78,7 @@ object SettingsScreen {
                     Glass.pressable(this, 18, strong = on) {
                         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, v).apply()
                         shell.log("setting $key = $v")
-                        if (key != START) shell.log("Settings: key = $key")
+                        if (key != START) shell.invalidate(CarShell.Screen.SPLIT)
                         bind()
                     }
                     if (on) background = Glass.panel(ctx, 18, strong = true, tint = Glass.GREEN)

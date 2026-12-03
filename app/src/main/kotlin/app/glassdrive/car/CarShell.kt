@@ -44,9 +44,13 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     private var undoFeatures: List<() -> Unit> = emptyList()
 
     /** Notification centre: slides in over the current screen (which keeps running), toggled from the rail. */
-    private val scrim = View(ctx).apply { setBackgroundColor(0x66000000); visibility = View.GONE; setOnClickListener { toggleDrawer(false) } }
-    private val drawer = FrameLayout(ctx).apply { background = Glass.overlay(ctx, 30); visibility = View.GONE; isClickable = true; clipToOutline = true }
+    private val scrim = View(ctx).apply { setBackgroundColor(0x22000000); visibility = View.GONE; setOnClickListener { toggleDrawer(false) } }
+    private val drawer = object : FrameLayout(ctx) {
+        override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { removeCallbacks(autoClose); postDelayed(autoClose, 30_000); return super.dispatchTouchEvent(e) }
+    }.apply { background = Glass.overlay(ctx, 30); visibility = View.GONE; isClickable = true; clipToOutline = true }
     val drawerOpen get() = drawer.visibility == View.VISIBLE
+    /** Like AA: the shade goes away on its own when not touched. */
+    private val autoClose = Runnable { toggleDrawer(false) }
 
     init {
         root.addView(Glass.backdrop(ctx))
@@ -73,7 +77,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         
         root.addView(row)
         root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
-        root.addView(drawer, FrameLayout.LayoutParams(ctx.dp(560), -1, Gravity.END).apply { setMargins(0, ctx.dp(14), ctx.dp(14), ctx.dp(14)) })
+        root.addView(drawer, FrameLayout.LayoutParams(ctx.dp(420), -1, Gravity.END).apply { setMargins(0, ctx.dp(14), ctx.dp(14), ctx.dp(14)) })
         root.addView(banner.view,FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(16) })
         
         NotificationHub.onChange += onHub
@@ -100,7 +104,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         box.addView(badge, FrameLayout.LayoutParams(Glass.WRAP, Glass.WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.dp(6), ctx.dp(10), 0) })
         badges[s] = badge
         Glass.pressable(box, 22) {
-            if (s == Screen.SPLIT && SplitScreen.expandedMode) { SplitScreen.expandedMode = false; screens.remove(s); log("split collapsed") }
+            if (s == Screen.SPLIT && SplitScreen.expandedMode) { SplitScreen.expandedMode = false; screens.remove(s) }
             show(s)
         }
         box.background = null
@@ -110,12 +114,14 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     fun toggleDrawer(open: Boolean = !drawerOpen) {
         if (open == drawerOpen) { if (open) fillDrawer(); return }
+        if (drawerOpen && open) { fillDrawer(); return }
         log("notification centre ${if (open) "open" else "closed"}")
         val w = ctx.dp(600).toFloat()
         if (open) {
             fillDrawer()
             drawer.translationX = w; drawer.visibility = View.VISIBLE; scrim.visibility = View.VISIBLE
-            drawer.animate().translationX(0f).setDuration(220).start()
+            drawer.animate().translationX(0f).setDuration(200).start()
+            drawer.removeCallbacks(autoClose); drawer.postDelayed(autoClose, 30_000)
         } else {
             scrim.visibility = View.GONE
             drawer.animate().translationX(w).setDuration(180).withEndAction { drawer.visibility = View.GONE; drawer.removeAllViews() }.start()
@@ -125,13 +131,13 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     private fun fillDrawer() {
         drawer.removeAllViews()
-        drawer.addView(InboxScreens.notifications(this), FrameLayout.LayoutParams(-1, -1).apply { marginEnd = ctx.dp(56) })
+        drawer.addView(InboxScreens.inbox(this), FrameLayout.LayoutParams(-1, -1).apply { marginEnd = ctx.dp(56) })
         drawer.addView(Glass.icon(ctx, R.drawable.ic_close, 24f, Glass.TEXT).apply { Glass.pressable(this, 28) { toggleDrawer(false) } },
             FrameLayout.LayoutParams(ctx.dp(56), ctx.dp(56), Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.dp(12), ctx.dp(12), 0) })
     }
 
     fun show(s: Screen) {
-        if (s == Screen.NOTIFICATIONS) { toggleDrawer(); return }
+        if (s == Screen.NOTIFICATIONS || s == Screen.MESSAGES) { toggleDrawer(); return }
         if (drawerOpen) toggleDrawer(false)
         if (s != current || content.childCount == 0) log("screen: ${s.label}")
         current = s
@@ -157,7 +163,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     private fun build(s: Screen): View = factories[s]?.invoke(this) ?: when (s) {
         Screen.HOME -> HomeScreen.view(this)
         Screen.SPLIT -> SplitScreen.view(this)
-        Screen.MESSAGES -> InboxScreens.messages(this)
+        Screen.MESSAGES -> InboxScreens.inbox(this)
         Screen.NOTIFICATIONS -> InboxScreens.notifications(this)
         Screen.MUSIC -> app.glassdrive.apps.AppsScreen.view(this)
         Screen.SETTINGS -> SettingsScreen.view(this)
