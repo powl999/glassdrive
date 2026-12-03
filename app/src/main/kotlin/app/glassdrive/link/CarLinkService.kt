@@ -71,6 +71,7 @@ class CarLinkService : Service() {
         val adapter = getSystemService(BluetoothManager::class.java).adapter
         val uuid = UUID.fromString(WirelessBootstrap.SERVICE_UUID)
         log("looking for a head unit offering ${WirelessBootstrap.SERVICE_UUID}")
+        var delay = 2500L
         while (running) {
             val candidates = adapter.bondedDevices.filter { d ->
                 d.uuids?.any { it.uuid == uuid } == true || d.name?.contains("auto", ignoreCase = true) == true
@@ -89,7 +90,9 @@ class CarLinkService : Service() {
                     releaseWifi()
                 }
             }
-            Thread.sleep(5000)
+            // back off while the head unit keeps dropping us, so the phone is not reconnecting nonstop
+            delay = if (System.currentTimeMillis() - lastGoodSession < 120_000) 5000 else minOf(delay * 2, 30_000)
+            Thread.sleep(delay)
         }
     }
 
@@ -150,7 +153,11 @@ class CarLinkService : Service() {
     }
 
     /** Runs one AAP session on [sock]: handshake, channels, then the car display until the car disconnects. */
+    @Volatile private var lastGoodSession = 0L
+    private var sessionStart = 0L
+
     private fun project(sock: java.net.Socket) {
+        sessionStart = System.currentTimeMillis()
         lateinit var session: AapSession
         session = AapSession(sock.getInputStream(), sock.getOutputStream(), ::log, onIdle = { session.sendVersionRequest() })
         var car: CarDisplay? = null
@@ -180,6 +187,7 @@ class CarLinkService : Service() {
         } finally {
             car?.stop()
             android.os.Handler(mainLooper).post { shell?.dispose(); shell = null }
+            if (System.currentTimeMillis() - sessionStart > 60_000 && session.stage == AapSession.Stage.STREAMING) lastGoodSession = System.currentTimeMillis()
             log("AAP ended at stage ${session.stage}")
         }
     }
