@@ -29,12 +29,14 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
                 host.surfaceAvailable(h.surface, w, hgt, resources.displayMetrics.densityDpi)
             override fun surfaceDestroyed(h: SurfaceHolder) = host.surfaceDestroyed()
         })
-        host.onFailed = { post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) } }
+        host.onFailed = { post { failed = true; removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) } }
         host.connect()
     }
 
-    override fun onTouchEvent(e: MotionEvent): Boolean = gestures.onTouchEvent(e)
-    override fun onInterceptTouchEvent(e: MotionEvent) = true
+    /** After a refused handshake the fallback view owns the touches. */
+    private var failed = false
+    override fun onTouchEvent(e: MotionEvent): Boolean = !failed && gestures.onTouchEvent(e)
+    override fun onInterceptTouchEvent(e: MotionEvent) = !failed
 
     companion object {
         const val ACTION = "androidx.car.app.CarAppService"

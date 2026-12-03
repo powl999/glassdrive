@@ -97,7 +97,8 @@ object MapsHost {
             val ev = MotionEvent.obtain(e)
             ev.source = InputDevice.SOURCE_TOUCHSCREEN
             MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(ev, id)
-            m.invoke(im, ev, 0) // async
+            val ok = m.invoke(im, ev, 0) // async
+            if (e.actionMasked != MotionEvent.ACTION_MOVE) log("app touch $pkg d$id ${e.actionMasked} ${e.x.toInt()},${e.y.toInt()} -> $ok")
             ev.recycle()
         }.onFailure { log("app touch: $it") }
     }
