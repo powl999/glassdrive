@@ -17,7 +17,11 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.IBinder
 import android.util.Log
+import app.glassdrive.car.CarDisplay
+import app.glassdrive.car.CarHome
+import app.glassdrive.protocol.AapServices
 import app.glassdrive.protocol.AapSession
+import app.glassdrive.protocol.HeadUnit
 import app.glassdrive.protocol.WirelessBootstrap
 import java.net.InetSocketAddress
 import java.util.UUID
@@ -43,6 +47,7 @@ class CarLinkService : Service() {
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (!running) {
             running = true
+            logFile = java.io.File(filesDir, "glassdrive.log").also { if (it.length() > 2_000_000) it.delete() }
             thread(name = "car-link") { listenLoop() }
         }
         return START_STICKY
@@ -97,6 +102,7 @@ class CarLinkService : Service() {
                 ch.write(WirelessBootstrap.INFO_REQUEST); infoRequested = true
                 continue
             }
+            if (!waitFor(input, 20000)) { log("HU silent for 20 s, reconnecting"); return }
             val m = ch.read()
             when (m.id) {
                 WirelessBootstrap.START_REQUEST -> {
@@ -118,16 +124,17 @@ class CarLinkService : Service() {
                     if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
                     ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
                     log("TCP connected, starting AAP")
-                    sock.use {
-                        lateinit var session: AapSession
-                        session = AapSession(it.getInputStream(), it.getOutputStream(), ::log,
-                            onIdle = { session.sendVersionRequest() })
-                        try {
-                            session.run()
-                        } finally {
-                            log("AAP ended at stage ${session.stage}")
-                        }
+                    // keep serving the Bluetooth channel during the session (the HU pings over it)
+                    thread(name = "rfcomm-keepalive", isDaemon = true) {
+                        runCatching {
+                            while (true) {
+                                val r = ch.read()
+                                if (r.id == WirelessBootstrap.PING_REQUEST) ch.write(WirelessBootstrap.PING_RESPONSE, r.payload)
+                                log("RFCOMM during session: id ${r.id} ${r.payload.toHex()}")
+                            }
+                        }.onFailure { log("RFCOMM keepalive ended: ${it.message}") }
                     }
+                    sock.use { project(it) }
                     return
                 }
                 WirelessBootstrap.VERSION_REQUEST -> {
@@ -138,6 +145,39 @@ class CarLinkService : Service() {
                 WirelessBootstrap.PING_REQUEST -> ch.write(WirelessBootstrap.PING_RESPONSE, m.payload)
                 else -> log("RFCOMM message ${m.id}: ${m.payload.toHex()}")
             }
+        }
+    }
+
+    /** Runs one AAP session on [sock]: handshake, channels, then the car display until the car disconnects. */
+    private fun project(sock: java.net.Socket) {
+        lateinit var session: AapSession
+        session = AapSession(sock.getInputStream(), sock.getOutputStream(), ::log, onIdle = { session.sendVersionRequest() })
+        var car: CarDisplay? = null
+        lateinit var services: AapServices
+        services = AapServices(session, ::log, object : AapServices.Listener {
+            override fun onHeadUnit(hu: HeadUnit) {
+                runCatching { java.io.File(filesDir, "headunit.bin").writeBytes(session.serviceDiscovery ?: ByteArray(0)) }
+            }
+            override fun onVideoReady(config: HeadUnit.VideoConfig) {
+                car?.stop()
+                car = CarDisplay(this@CarLinkService, config, services, ::log) { ctx ->
+                    CarHome.view(ctx) { log("tile: ${it.label}") }
+                }.also { it.start() }
+            }
+            override fun onVideoFocus(focused: Boolean) { if (focused) car?.keyFrame() }
+            override fun onTouch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>) {
+                val input = services.headUnit?.input
+                car?.touch(action, actionIndex, pointers, input?.touchW ?: 0, input?.touchH ?: 0)
+            }
+            override fun onKey(keycode: Int, down: Boolean, longPress: Boolean) { log("key $keycode down=$down") }
+            override fun onSensor(type: Int, data: ByteArray) { log("sensor $type: ${data.toHex()}") }
+        })
+        session.services = services
+        try {
+            session.run()
+        } finally {
+            car?.stop()
+            log("AAP ended at stage ${session.stage}")
         }
     }
 
@@ -199,8 +239,12 @@ class CarLinkService : Service() {
         val history = ArrayList<String>()
         var listener: ((String) -> Unit)? = null
 
+        /** Also written here (debug: `adb shell run-as app.glassdrive cat files/glassdrive.log`). */
+        var logFile: java.io.File? = null
+
         fun log(msg: String) {
             Log.i(TAG, msg)
+            logFile?.let { f -> runCatching { f.appendText("${java.time.LocalTime.now().toString().take(12)} $msg\n") } }
             synchronized(history) { history += msg; if (history.size > 500) history.removeAt(0) }
             listener?.invoke(msg)
         }

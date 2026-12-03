@@ -2,5 +2,5 @@
 
 Own Android Auto phone app with a glass car UI. Private use.
 
-Status: M0 done (handshake + service discovery with the real dongle, see `docs/m0-result.md`).
+Status: M1 (car UI video + touch through the dongle, see `docs/m1-video.md`).
 see `docs/test-bench.md`.

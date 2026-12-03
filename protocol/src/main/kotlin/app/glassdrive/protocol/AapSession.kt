@@ -26,7 +26,25 @@ class AapSession(
     /** called once when the socket read timeout first fires and nothing arrived yet */
     private val onIdle: (() -> Unit)? = null,
 ) {
-    enum class Stage { CONNECTED, VERSION, TLS, AUTHENTICATED, DISCOVERED }
+    enum class Stage { CONNECTED, VERSION, TLS, AUTHENTICATED, DISCOVERED, STREAMING }
+
+    /** Handles everything after service discovery (see [AapServices]); null = log only. */
+    var services: AapServices? = null
+    @Volatile var closed = false
+        private set
+    private val sendLock = Object()
+    private val rx = sortedMapOf<String, Int>()
+    private var rxLogged = 0L
+    private var lastRx = System.currentTimeMillis()
+
+    fun close(reason: String) {
+        if (closed) return
+        closed = true
+        log("session closed: $reason")
+        services?.onClosed(reason)
+    }
+
+    internal fun advance(to: Stage) { stage = to }
 
     object Ctrl {
         const val VERSION_REQUEST = 1
@@ -55,14 +73,20 @@ class AapSession(
 
     /** Runs until the head unit closes the connection, [stopAfter] is reached, or an error. */
     fun run(stopAfter: Stage? = null) {
+        try { loop(stopAfter) } finally { close("reader ended at $stage") }
+    }
+
+    private fun loop(stopAfter: Stage?) {
         var idleSent = false
-        while (stopAfter == null || stage < stopAfter) {
+        while (!closed && (stopAfter == null || stage < stopAfter)) {
             val frame = try {
                 io.read()
             } catch (e: SocketTimeoutException) {
                 if (!idleSent && stage == Stage.CONNECTED) { idleSent = true; onIdle?.invoke() }
+                if (System.currentTimeMillis() - lastRx > SILENCE_LIMIT_MS) { close("HU silent for ${SILENCE_LIMIT_MS / 1000} s"); break }
                 continue
             }
+            lastRx = System.currentTimeMillis()
             val data = if (frame.encrypted) decrypt(frame.payload) else frame.payload
             val buf = pending.getOrPut(frame.channel) { ByteArrayOutputStream() }
             if (frame.first) buf.reset()
@@ -71,12 +95,21 @@ class AapSession(
             val msg = buf.toByteArray().also { buf.reset() }
             if (msg.size < 2) { log("ch${frame.channel}: short message"); continue }
             val type = ((msg[0].toInt() and 0xFF) shl 8) or (msg[1].toInt() and 0xFF)
-            handle(frame.channel, type, msg.copyOfRange(2, msg.size), frame.encrypted)
+            val body = msg.copyOfRange(2, msg.size)
+            val key = "ch${frame.channel}:0x${type.toString(16)}"
+            rx[key] = (rx[key] ?: 0) + 1
+            if (System.currentTimeMillis() - rxLogged > 5000) {
+                rxLogged = System.currentTimeMillis(); log("rx $rx"); rx.clear()
+            }
+            if (frame.channel != 0) {
+                val s = services
+                if (s != null) s.onChannelMessage(frame.channel, type, body, frame.flags and Frames.CONTROL != 0)
+                else log("ch${frame.channel} type $type (${body.size} bytes)")
+            } else handle(type, body, frame.encrypted)
         }
     }
 
-    private fun handle(channel: Int, type: Int, p: ByteArray, encrypted: Boolean) {
-        if (channel != 0) { log("ch$channel type $type (${p.size} bytes)"); return }
+    private fun handle(type: Int, p: ByteArray, encrypted: Boolean) {
         when (type) {
             Ctrl.VERSION_REQUEST -> {
                 val major = u16(p, 0); val minor = u16(p, 2)
@@ -107,14 +140,16 @@ class AapSession(
             Ctrl.SERVICE_DISCOVERY_RESPONSE -> {
                 serviceDiscovery = p
                 stage = Stage.DISCOVERED
-                log("SERVICE_DISCOVERY_RESPONSE (${p.size} bytes):\n${Pb.dump(p)}")
+                log("SERVICE_DISCOVERY_RESPONSE (${p.size} bytes): ${p.joinToString("") { "%02x".format(it) }}")
+                services?.onServiceDiscovery(p)
             }
-            Ctrl.PING_REQUEST -> send(Ctrl.PING_RESPONSE, p, encrypted = true)
+            Ctrl.PING_REQUEST -> send(Ctrl.PING_RESPONSE, p, encrypted = encrypted)
             Ctrl.SHUTDOWN_REQUEST -> {
                 log("HU shutdown request: ${Pb.dump(p).trim()}")
                 send(Ctrl.SHUTDOWN_RESPONSE, ByteArray(0), encrypted = encrypted)
+                close("HU shutdown")
             }
-            else -> log("control type $type (${p.size} bytes, encrypted=$encrypted): ${Pb.dump(p).trim()}")
+            else -> log("control type 0x${type.toString(16)} (${p.size} bytes, encrypted=$encrypted): ${Pb.dump(p).trim()}")
         }
     }
 
@@ -123,12 +158,30 @@ class AapSession(
         send(Ctrl.VERSION_REQUEST, byteArrayOf(0, major.toByte(), 0, minor.toByte()), encrypted = false)
     }
 
-    private fun send(type: Int, payload: ByteArray, encrypted: Boolean, channel: Int = 0) {
+    /**
+     * Sends one message, split into frames of at most [Frames.MAX_PAYLOAD] plain bytes, each sealed
+     * on its own. Thread-safe. [control] marks control-type messages on service channels.
+     */
+    fun send(type: Int, payload: ByteArray, encrypted: Boolean = true, channel: Int = 0, control: Boolean = false) {
         val msg = ByteArray(payload.size + 2)
         msg[0] = (type shr 8).toByte(); msg[1] = type.toByte()
         payload.copyInto(msg, 2)
-        val flags = Frames.FIRST or Frames.LAST or (if (encrypted) Frames.ENCRYPTED else 0)
-        io.write(channel, flags, if (encrypted) encrypt(msg) else msg)
+        val base = (if (encrypted) Frames.ENCRYPTED else 0) or (if (control) Frames.CONTROL else 0)
+        val t0 = System.currentTimeMillis()
+        synchronized(sendLock) { // TLS records must go out in the order they were sealed
+            val waited = System.currentTimeMillis() - t0
+            if (waited > 300) log("send ch$channel 0x${type.toString(16)} waited ${waited}ms for the lock")
+            var off = 0
+            do {
+                val end = minOf(msg.size, off + Frames.MAX_PAYLOAD)
+                val chunk = if (off == 0 && end == msg.size) msg else msg.copyOfRange(off, end)
+                val flags = base or (if (off == 0) Frames.FIRST else 0) or (if (end == msg.size) Frames.LAST else 0)
+                io.write(channel, flags, if (encrypted) encrypt(chunk) else chunk, msg.size)
+                off = end
+            } while (off < msg.size)
+        }
+        val took = System.currentTimeMillis() - t0
+        if (took > 300) log("send ch$channel 0x${type.toString(16)} ${msg.size} bytes took ${took}ms")
     }
 
     private fun handshake() {
@@ -194,6 +247,8 @@ class AapSession(
 
     companion object {
         private val EMPTY = ByteBuffer.allocate(0)
+        /** The HU pings every few seconds; this long without any message means it is gone. */
+        const val SILENCE_LIMIT_MS = 15_000L
         private fun u16(b: ByteArray, at: Int) =
             if (b.size >= at + 2) ((b[at].toInt() and 0xFF) shl 8) or (b[at + 1].toInt() and 0xFF) else -1
 

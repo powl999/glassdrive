@@ -1,0 +1,142 @@
+package app.glassdrive.car
+
+import android.app.Presentation
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import app.glassdrive.protocol.AapServices
+import app.glassdrive.protocol.HeadUnit
+import kotlin.concurrent.thread
+
+/**
+ * The car screen: a private VirtualDisplay rendered into an H.264 encoder whose output goes to the
+ * head unit. The UI is a [Presentation] on that display; touches from the car are dispatched to it.
+ */
+class CarDisplay(
+    private val context: Context,
+    private val config: HeadUnit.VideoConfig,
+    private val services: AapServices,
+    private val log: (String) -> Unit,
+    private val content: (Context) -> View,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private var codec: MediaCodec? = null
+    private var display: VirtualDisplay? = null
+    private var presentation: Presentation? = null
+    @Volatile private var running = false
+    private var downTime = 0L
+
+    val width get() = config.width
+    val height get() = config.height
+
+    fun start() {
+        running = true
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, if (width * height > 1_000_000) 8_000_000 else 4_000_000)
+            setInteger(MediaFormat.KEY_FRAME_RATE, config.fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+            setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000L / config.fps)
+            setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
+        }
+        val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val surface = c.createInputSurface()
+        c.start()
+        codec = c
+        display = context.getSystemService(DisplayManager::class.java)
+            .createVirtualDisplay("GlassDrive car", width, height, config.dpi, surface, 0)
+        main.post {
+            val p = Presentation(context, display!!.display)
+            p.setContentView(content(p.context))
+            p.show()
+            presentation = p
+            main.post(tick)
+        }
+        thread(name = "car-encoder") { drain(c) }
+        log("car display ${width}x$height @${config.fps} dpi ${config.dpi}")
+    }
+
+    /**
+     * The head unit drops the session when video stops, and the encoder only emits frames for new
+     * input, so the UI is redrawn at the stream's frame rate even when nothing changes.
+     */
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!running) return
+            presentation?.window?.decorView?.invalidate()
+            main.postDelayed(this, 1000L / config.fps)
+        }
+    }
+
+    private fun drain(c: MediaCodec) {
+        val info = MediaCodec.BufferInfo()
+        var frames = 0
+        var waitingForKey = false
+        try {
+            while (running) {
+                val i = c.dequeueOutputBuffer(info, 100_000)
+                if (i < 0) continue
+                val buf = c.getOutputBuffer(i)!!
+                val data = ByteArray(info.size)
+                buf.position(info.offset); buf.get(data)
+                c.releaseOutputBuffer(i, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) services.sendVideoConfig(data)
+                else if (data.isNotEmpty()) {
+                    val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                    if (!key && waitingForKey) continue   // a dropped frame broke the chain
+                    if (services.sendVideoFrame(info.presentationTimeUs, data, key)) {
+                        waitingForKey = false
+                        if (++frames == 1 || frames % 300 == 0) log("video frames sent: $frames")
+                    } else if (!waitingForKey) {
+                        waitingForKey = true
+                        keyFrame()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            if (running) log("encoder stopped: $e")
+        }
+    }
+
+    /** Head unit touch: action as MotionEvent, pointer coordinates in touch-screen space. */
+    fun touch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>, touchW: Int, touchH: Int) {
+        val sx = if (touchW > 0) width.toFloat() / touchW else 1f
+        val sy = if (touchH > 0) height.toFloat() / touchH else 1f
+        main.post {
+            val now = SystemClock.uptimeMillis()
+            if (action == MotionEvent.ACTION_DOWN) downTime = now
+            val props = pointers.map { MotionEvent.PointerProperties().apply { id = it.first; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val coords = pointers.map { MotionEvent.PointerCoords().apply { x = it.second * sx; y = it.third * sy; pressure = 1f; size = 1f } }
+            val a = if (action == 5 || action == 6) action or (actionIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT) else action
+            val ev = MotionEvent.obtain(downTime, now, a, pointers.size, props.toTypedArray(), coords.toTypedArray(),
+                0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            presentation?.window?.decorView?.dispatchTouchEvent(ev)
+            ev.recycle()
+        }
+    }
+
+    /** Ask the encoder for a key frame (e.g. when the car regains video focus). */
+    fun keyFrame() {
+        codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+    }
+
+    fun stop() {
+        running = false
+        main.post { runCatching { presentation?.dismiss() }; presentation = null }
+        runCatching { display?.release() }
+        runCatching { codec?.stop(); codec?.release() }
+        display = null; codec = null
+    }
+}

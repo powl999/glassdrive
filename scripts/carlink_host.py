@@ -39,6 +39,7 @@ CMD_WIFI_5G = 25
 CMD_MIC_CAR = 7
 CMD_AUDIO_TRANSFER_OFF = 23
 CMD_FRAME = 12
+TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP = 14, 15, 16
 
 
 def header(mtype, length):
@@ -114,6 +115,7 @@ def main():
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
     ap.add_argument("--fps", type=int, default=30)
+    ap.add_argument("--keyframe-every", type=int, default=0, help="request a key frame every N s (0 = never)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     log = open(os.path.join(a.out, "session.log"), "w")
@@ -142,7 +144,19 @@ def main():
     frames = 0
     last_frame_req = time.time()
     end = time.time() + a.seconds
+    cmd_file = os.path.join(a.out, "cmd")
     while time.time() < end and not stop.is_set():
+        # test control: write "tap X Y" (pixels) into DIR/cmd to touch the car screen
+        if os.path.exists(cmd_file):
+            for line in open(cmd_file).read().splitlines():
+                parts = line.split()
+                if len(parts) == 3 and parts[0] == "tap":
+                    x, y = int(parts[1]) * 10000 // a.width, int(parts[2]) * 10000 // a.height
+                    for action in (TOUCH_DOWN, TOUCH_UP):
+                        d.send(T_TOUCH, struct.pack("<4I", action, x, y, 0))
+                        time.sleep(0.08)
+                    say(f"tap {parts[1]} {parts[2]}")
+            os.remove(cmd_file)
         try:
             mtype, p = d.recv()
         except usb.core.USBTimeoutError:
@@ -158,7 +172,7 @@ def main():
                 if frames == 1 or frames % 100 == 0:
                     w, h = struct.unpack("<II", p[:8])
                     say(f"Video {w}x{h} frames={frames}")
-            if time.time() - last_frame_req > 5:
+            if a.keyframe_every and time.time() - last_frame_req > a.keyframe_every:
                 d.command(CMD_FRAME)  # ask for a key frame now and then
                 last_frame_req = time.time()
         elif mtype == T_AUDIO:
