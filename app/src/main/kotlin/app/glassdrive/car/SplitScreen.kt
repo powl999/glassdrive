@@ -75,7 +75,6 @@ object SplitScreen {
             setOnClickListener { 
                 expandedMode = !expandedMode
                 shell.log("SplitScreen: Media expand mode = $expandedMode")
-                if (secondAppPane?.invoke(shell) != null) shell.log("Second app ready for expansion")
                 // Trigger rebuild
                 shell.invalidate(CarShell.Screen.SPLIT); shell.show(CarShell.Screen.SPLIT)
             }
