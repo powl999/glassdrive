@@ -102,8 +102,17 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         Screen.SPLIT -> SplitScreen.view(this)
         Screen.MESSAGES -> InboxScreens.messages(this)
         Screen.NOTIFICATIONS -> InboxScreens.notifications(this)
-        Screen.MUSIC -> NowPlayingCard.full(this)
+        Screen.MUSIC -> melo(full = true) ?: NowPlayingCard.full(this)
         else -> placeholder(s)
+    }
+
+    private val appHosts = ArrayList<app.glassdrive.apps.CarAppHost>()
+
+    /** Melo hosted through the Car App Library, or null when Melo (or its car service) is missing. */
+    fun melo(full: Boolean): View? {
+        val comp = app.glassdrive.apps.CarAppView.findMelo(ctx, full) ?: return null
+        val host = app.glassdrive.apps.CarAppHost(ctx, comp, log).also { appHosts += it }
+        return app.glassdrive.apps.CarAppView(ctx, host) { NowPlayingCard.full(this) }
     }
 
     private fun placeholder(s: Screen): View = Glass.vbox(ctx, Gravity.CENTER).apply {
@@ -118,8 +127,8 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         listOf(Screen.MESSAGES to msgs, Screen.NOTIFICATIONS to all).forEach { (s, n) ->
             badges[s]?.apply { text = if (n > 9) "9+" else "$n"; visibility = if (n > 0) View.VISIBLE else View.GONE }
         }
-        screens.remove(Screen.MESSAGES); screens.remove(Screen.NOTIFICATIONS); screens.remove(Screen.SPLIT)
-        if (current in listOf(Screen.MESSAGES, Screen.NOTIFICATIONS, Screen.SPLIT)) show(current)
+        screens.remove(Screen.MESSAGES); screens.remove(Screen.NOTIFICATIONS)
+        if (current in listOf(Screen.MESSAGES, Screen.NOTIFICATIONS)) show(current)
     }
 
     fun dispose() {
@@ -127,5 +136,6 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         NotificationHub.onNew -= onBanner
         banner.dispose()
         undoFeatures.forEach { it() }
+        appHosts.forEach { it.disconnect() }
     }
 }

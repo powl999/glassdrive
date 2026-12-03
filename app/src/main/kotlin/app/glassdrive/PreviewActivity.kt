@@ -71,6 +71,15 @@ class PreviewActivity : Activity() {
             i.getStringExtra("inject")?.let { fake(it, message = true) }
             i.getStringExtra("notify")?.let { fake(it, message = false) }
             i.getStringExtra("voice")?.let { Voice.handle(s, it) }
+            // "x,y" in car pixels: a tap injected straight into the car UI (no real screen touch)
+            i.getStringExtra("tap")?.split(",")?.map { it.trim().toFloat() }?.let { (x, y) ->
+                val t = android.os.SystemClock.uptimeMillis()
+                listOf(android.view.MotionEvent.ACTION_DOWN to t, android.view.MotionEvent.ACTION_UP to t + 60).forEach { (a, time) ->
+                    val ev = android.view.MotionEvent.obtain(t, time, a, x, y, 0)
+                    s.root.dispatchTouchEvent(ev); ev.recycle()
+                }
+                s.log("test tap $x,$y")
+            }
             if (i.getBooleanExtra("mapsprobe", false)) app.glassdrive.maps.MapsProbe.run(s.ctx, s.log)
             i.getStringExtra("mapssnap")?.let { name -> app.glassdrive.maps.MapsProbe.snapshotAll(s.ctx, s.log) }
             // simulated GPS fix "lat,lon,kmh,bearing" for the speed-camera warner

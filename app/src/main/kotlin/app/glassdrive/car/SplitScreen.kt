@@ -14,7 +14,7 @@ import app.glassdrive.notify.NotificationHub
  */
 object SplitScreen {
     /** Supplies the main pane (Maps / Melo); null = placeholder. Set by those features. */
-    var mainPane: ((CarShell) -> View)? = null
+    var mainPane: ((CarShell) -> View?)? = { it.melo(full = false) }
     /** Supplies the speed-camera card; null = placeholder. */
     var cameraCard: ((CarShell) -> View)? = null
 
@@ -40,21 +40,28 @@ object SplitScreen {
         return row
     }
 
+    /** Latest message; rebinds itself on notification changes (the split screen stays, so a hosted app keeps running). */
     private fun messageCard(shell: CarShell): View {
         val ctx = shell.ctx
-        val m = NotificationHub.messages().firstOrNull()
-        return Glass.vbox(ctx).apply {
+        val title = Glass.text(ctx, "", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(ctx.dp(10), 0, 0, 0) }
+        val body = Glass.text(ctx, "", 16f, Glass.TEXT_DIM).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END; setPadding(0, ctx.dp(8), 0, 0) }
+        var key: String? = null
+        val card = Glass.vbox(ctx).apply {
             setPadding(ctx.dp(18), ctx.dp(14), ctx.dp(18), ctx.dp(14))
-            addView(Glass.hbox(ctx).apply {
-                addView(Glass.icon(ctx, R.drawable.ic_chat, 22f, Glass.YELLOW))
-                addView(Glass.text(ctx, if (m == null) "Keine Nachrichten" else m.title, 17f, bold = true).apply {
-                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(ctx.dp(10), 0, 0, 0)
-                })
-            })
-            if (m != null) addView(Glass.text(ctx, m.text, 16f, Glass.TEXT_DIM).apply {
-                maxLines = 4; ellipsize = TextUtils.TruncateAt.END; setPadding(0, ctx.dp(8), 0, 0)
-            })
-            Glass.pressable(this, 24) { if (m != null) InboxScreens.selected = m.key; shell.show(CarShell.Screen.MESSAGES) }
+            addView(Glass.hbox(ctx).apply { addView(Glass.icon(ctx, R.drawable.ic_chat, 22f, Glass.YELLOW)); addView(title) })
+            addView(body)
+            Glass.pressable(this, 24) { key?.let { InboxScreens.selected = it }; shell.show(CarShell.Screen.MESSAGES) }
         }
+        val bind = {
+            val m = NotificationHub.messages().firstOrNull()
+            key = m?.key
+            title.text = m?.title ?: "Keine Nachrichten"
+            body.text = m?.text ?: ""
+        }
+        card.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { NotificationHub.onChange += bind; bind() }
+            override fun onViewDetachedFromWindow(v: View) { NotificationHub.onChange -= bind }
+        })
+        return card
     }
 }

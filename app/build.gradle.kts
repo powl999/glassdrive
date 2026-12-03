@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
@@ -14,6 +16,20 @@ android {
         versionName = "0.0.1-m0"
     }
 
+    // Own key (.signing/, git-ignored): Melo's car app only accepts hosts it knows by certificate.
+    val signingProps = rootProject.file(".signing/signing.properties")
+    if (signingProps.exists()) {
+        val p = Properties().apply { signingProps.inputStream().use { load(it) } }
+        signingConfigs.create("glassdrive") {
+            storeFile = rootProject.file(".signing/glassdrive.keystore")
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("storePassword")
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("glassdrive")
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("glassdrive")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -22,6 +38,7 @@ android {
 
 dependencies {
     implementation(project(":protocol"))
+    implementation("androidx.car.app:app:1.7.0")
 }
 
 dependencies {
