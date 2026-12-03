@@ -43,6 +43,11 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     }
     private var undoFeatures: List<() -> Unit> = emptyList()
 
+    /** Notification centre: slides in over the current screen (which keeps running), toggled from the rail. */
+    private val scrim = View(ctx).apply { setBackgroundColor(0x66000000); visibility = View.GONE; setOnClickListener { toggleDrawer(false) } }
+    private val drawer = FrameLayout(ctx).apply { background = Glass.overlay(ctx, 30); visibility = View.GONE; isClickable = true; clipToOutline = true }
+    val drawerOpen get() = drawer.visibility == View.VISIBLE
+
     init {
         root.addView(Glass.backdrop(ctx))
         val row = Glass.hbox(ctx, Gravity.NO_GRAVITY)
@@ -55,6 +60,8 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         row.addView(rail, Glass.lp(ctx.dp(96), Glass.MATCH).apply { setMargins(ctx.dp(14), ctx.dp(14), 0, ctx.dp(14)) })
         row.addView(content, Glass.lp(0, Glass.MATCH, 1f))
         root.addView(row)
+        root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+        root.addView(drawer, FrameLayout.LayoutParams(ctx.dp(560), -1, Gravity.END).apply { setMargins(0, ctx.dp(14), ctx.dp(14), ctx.dp(14)) })
         root.addView(banner.view,FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(16) })
         NotificationHub.onChange += onHub
         NotificationHub.onNew += onBanner
@@ -82,7 +89,31 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         return box
     }
 
+    fun toggleDrawer(open: Boolean = !drawerOpen) {
+        if (open == drawerOpen) { if (open) fillDrawer(); return }
+        log("notification centre ${if (open) "open" else "closed"}")
+        val w = ctx.dp(600).toFloat()
+        if (open) {
+            fillDrawer()
+            drawer.translationX = w; drawer.visibility = View.VISIBLE; scrim.visibility = View.VISIBLE
+            drawer.animate().translationX(0f).setDuration(220).start()
+        } else {
+            scrim.visibility = View.GONE
+            drawer.animate().translationX(w).setDuration(180).withEndAction { drawer.visibility = View.GONE; drawer.removeAllViews() }.start()
+        }
+        railButtons[Screen.NOTIFICATIONS]?.background = if (open) Glass.panel(ctx, 22, strong = true) else null
+    }
+
+    private fun fillDrawer() {
+        drawer.removeAllViews()
+        drawer.addView(InboxScreens.notifications(this), FrameLayout.LayoutParams(-1, -1).apply { marginEnd = ctx.dp(56) })
+        drawer.addView(Glass.icon(ctx, R.drawable.ic_close, 24f, Glass.TEXT).apply { Glass.pressable(this, 28) { toggleDrawer(false) } },
+            FrameLayout.LayoutParams(ctx.dp(56), ctx.dp(56), Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.dp(12), ctx.dp(12), 0) })
+    }
+
     fun show(s: Screen) {
+        if (s == Screen.NOTIFICATIONS) { toggleDrawer(); return }
+        if (drawerOpen) toggleDrawer(false)
         if (s != current || content.childCount == 0) log("screen: ${s.label}")
         current = s
         if (s == Screen.SETTINGS) screens.remove(s) // shows live status
@@ -136,8 +167,9 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         listOf(Screen.MESSAGES to msgs, Screen.NOTIFICATIONS to all).forEach { (s, n) ->
             badges[s]?.apply { text = if (n > 9) "9+" else "$n"; visibility = if (n > 0) View.VISIBLE else View.GONE }
         }
-        screens.remove(Screen.MESSAGES); screens.remove(Screen.NOTIFICATIONS)
-        if (current in listOf(Screen.MESSAGES, Screen.NOTIFICATIONS)) show(current)
+        screens.remove(Screen.MESSAGES)
+        if (current == Screen.MESSAGES) show(current)
+        if (drawerOpen) fillDrawer()
     }
 
     fun dispose() {
