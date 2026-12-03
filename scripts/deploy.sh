@@ -13,5 +13,5 @@ timeout 60 "$ADB" push app/build/outputs/apk/debug/app-debug.apk /data/local/tmp
 timeout 60 "$ADB" shell 'pm install -r /data/local/tmp/glassdrive.apk && rm /data/local/tmp/glassdrive.apk'
 timeout 10 "$ADB" shell am force-stop app.glassdrive
 [ "${1:-}" = "--fresh-log" ] && timeout 10 "$ADB" shell run-as app.glassdrive rm -f files/glassdrive.log
-timeout 10 "$ADB" shell am start -n app.glassdrive/.MainActivity >/dev/null
+timeout 10 "$ADB" shell am start -S -n app.glassdrive/.MainActivity >/dev/null
 echo "deployed"
