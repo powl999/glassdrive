@@ -18,7 +18,8 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.IBinder
 import android.util.Log
 import app.glassdrive.car.CarDisplay
-import app.glassdrive.car.CarHome
+import app.glassdrive.car.CarShell
+import app.glassdrive.notify.MediaHub
 import app.glassdrive.protocol.AapServices
 import app.glassdrive.protocol.AapSession
 import app.glassdrive.protocol.HeadUnit
@@ -161,7 +162,8 @@ class CarLinkService : Service() {
             override fun onVideoReady(config: HeadUnit.VideoConfig) {
                 car?.stop()
                 car = CarDisplay(this@CarLinkService, config, services, ::log) { ctx ->
-                    CarHome.view(ctx) { log("tile: ${it.label}") }
+                    MediaHub.start(this@CarLinkService)
+                    CarShell(ctx, ::log).also { shell = it }.root
                 }.also { it.start() }
             }
             override fun onVideoFocus(focused: Boolean) { if (focused) car?.keyFrame() }
@@ -177,6 +179,7 @@ class CarLinkService : Service() {
             session.run()
         } finally {
             car?.stop()
+            android.os.Handler(mainLooper).post { shell?.dispose(); shell = null }
             log("AAP ended at stage ${session.stage}")
         }
     }
@@ -238,6 +241,9 @@ class CarLinkService : Service() {
         private const val TAG = "GlassDrive"
         val history = ArrayList<String>()
         var listener: ((String) -> Unit)? = null
+
+        /** The live car screen while a head unit is connected (main thread only). */
+        @Volatile var shell: CarShell? = null
 
         /** Also written here (debug: `adb shell run-as app.glassdrive cat files/glassdrive.log`). */
         var logFile: java.io.File? = null

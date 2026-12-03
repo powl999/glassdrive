@@ -20,7 +20,7 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf(
             Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
-            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
         ), 1)
         logView = TextView(this).apply { textSize = 12f; setTextIsSelectable(true) }
         val scroll = ScrollView(this).apply { addView(logView) }
@@ -38,6 +38,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 96, 32, 32)
             addView(start); addView(stop)
+            addView(Button(this@MainActivity).apply {
+                text = "Car screen preview"
+                setOnClickListener { startActivity(Intent(this@MainActivity, PreviewActivity::class.java)) }
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "Notification access"
+                setOnClickListener { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            })
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         })
         synchronized(CarLinkService.history) { logView.text = CarLinkService.history.joinToString("\n") }

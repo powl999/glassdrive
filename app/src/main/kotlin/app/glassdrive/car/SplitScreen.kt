@@ -1,0 +1,60 @@
+package app.glassdrive.car
+
+import app.glassdrive.R
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import app.glassdrive.car.Glass.dp
+import app.glassdrive.notify.NotificationHub
+
+/**
+ * Split layout: a large main pane (map or an app's surface) and a side column with now playing,
+ * the latest message and the speed-camera status.
+ */
+object SplitScreen {
+    /** Supplies the main pane (Maps / Melo); null = placeholder. Set by those features. */
+    var mainPane: ((CarShell) -> View)? = null
+    /** Supplies the speed-camera card; null = placeholder. */
+    var cameraCard: ((CarShell) -> View)? = null
+
+    fun view(shell: CarShell): View {
+        val ctx = shell.ctx
+        val row = Glass.hbox(ctx, Gravity.NO_GRAVITY).apply { setPadding(ctx.dp(14), ctx.dp(14), ctx.dp(14), ctx.dp(14)) }
+        val main = FrameLayout(ctx).apply { background = Glass.panel(ctx, 30); clipToOutline = true }
+        main.addView(mainPane?.invoke(shell) ?: Glass.vbox(ctx, Gravity.CENTER).apply {
+            addView(Glass.icon(ctx, R.drawable.ic_nav, 64f, Glass.BLUE))
+            addView(Glass.text(ctx, "Karte", 24f, light = true).apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(10), 0, 0) })
+        }, FrameLayout.LayoutParams(-1, -1))
+        row.addView(main, Glass.lp(0, Glass.MATCH, 1.75f))
+
+        val side = Glass.vbox(ctx)
+        side.addView(NowPlayingCard.mini(shell), Glass.lp(Glass.MATCH, ctx.dp(86)))
+        side.addView(messageCard(shell), Glass.lp(Glass.MATCH, 0, 1f).apply { topMargin = ctx.dp(12) })
+        side.addView(cameraCard?.invoke(shell) ?: Glass.hbox(ctx).apply {
+            setPadding(ctx.dp(16), ctx.dp(12), ctx.dp(16), ctx.dp(12)); background = Glass.panel(ctx, 24)
+            addView(Glass.icon(ctx, R.drawable.ic_camera, 26f, Glass.ORANGE))
+            addView(Glass.text(ctx, "Blitzer-Warner aus", 16f, Glass.TEXT_DIM).apply { setPadding(ctx.dp(12), 0, 0, 0) })
+        }, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = ctx.dp(12) })
+        row.addView(side, Glass.lp(0, Glass.MATCH, 1f).apply { marginStart = ctx.dp(14) })
+        return row
+    }
+
+    private fun messageCard(shell: CarShell): View {
+        val ctx = shell.ctx
+        val m = NotificationHub.messages().firstOrNull()
+        return Glass.vbox(ctx).apply {
+            setPadding(ctx.dp(18), ctx.dp(14), ctx.dp(18), ctx.dp(14))
+            addView(Glass.hbox(ctx).apply {
+                addView(Glass.icon(ctx, R.drawable.ic_chat, 22f, Glass.YELLOW))
+                addView(Glass.text(ctx, if (m == null) "Keine Nachrichten" else m.title, 17f, bold = true).apply {
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(ctx.dp(10), 0, 0, 0)
+                })
+            })
+            if (m != null) addView(Glass.text(ctx, m.text, 16f, Glass.TEXT_DIM).apply {
+                maxLines = 4; ellipsize = TextUtils.TruncateAt.END; setPadding(0, ctx.dp(8), 0, 0)
+            })
+            Glass.pressable(this, 24) { if (m != null) InboxScreens.selected = m.key; shell.show(CarShell.Screen.MESSAGES) }
+        }
+    }
+}

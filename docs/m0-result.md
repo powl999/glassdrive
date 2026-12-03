@@ -1,7 +1,7 @@
 # M0 result: phone-side AAP against the Carlinkit dongle works
 
 Tested 2026-12-03 with the dongle on the PC (`scripts/carlink_host.py`) and the phone running
-GlassDrive with Google Android Auto disabled (`scripts/phone-m0.sh`).
+GlassDrive with Google Android Auto disabled (`scripts/phone-setup.sh`).
 
 Sequence that works:
 

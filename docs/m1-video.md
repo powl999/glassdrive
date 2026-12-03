@@ -41,3 +41,15 @@ Raw response: `adb shell run-as app.glassdrive cat files/headunit.bin`.
     scripts/deploy.sh --fresh-log                # build, install, start GlassDrive
     echo "tap 640 230" > .scratch/carlink/cmd    # touch the car screen through the dongle
     scripts/adb.sh shell run-as app.glassdrive cat files/glassdrive.log
+
+# M2: car UI
+
+`app/.../car/`: `CarShell` (rail + screens + banner layer), `HomeScreen` (grid), `SplitScreen`
+(main pane + side column), `InboxScreens` (notification centre, messages with quick replies,
+dictation, read aloud), `NowPlayingCard` (MediaSession of the active player), `Banner` (8 s),
+`Voice` (German commands), `Glass` (design tokens, glass panels, glowing vector icons).
+Data: `notify/NotificationHub` (NotificationListenerService), `notify/MediaHub`.
+
+Preview without a car: `PreviewActivity` renders the car screen 1280x720 on the phone.
+`scripts/preview-shot.sh out.jpg --es screen MESSAGES` (extras: `screen`, `inject "Name|Text"`,
+`notify "Title|Text"`, `voice "navigiere nach Berlin"`; `--ez car true` drives the live car screen).

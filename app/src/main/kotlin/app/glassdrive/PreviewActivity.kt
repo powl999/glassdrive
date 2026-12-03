@@ -1,0 +1,83 @@
+package app.glassdrive
+
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.os.Bundle
+import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import app.glassdrive.car.CarShell
+import app.glassdrive.car.Voice
+import app.glassdrive.link.CarLinkService
+import app.glassdrive.notify.MediaHub
+import app.glassdrive.notify.NotificationHub
+
+/**
+ * Car screen preview on the phone (1280x720 scaled to fit) and test hook. Extras, also for the
+ * live car screen with `--ez car true`:
+ *   --es screen MESSAGES          switch screen
+ *   --es inject "Anna|Kommst du?" fake message notification (banner + inbox)
+ *   --es notify "Paket|Kommt heute" fake plain notification
+ *   --es voice "navigiere nach Berlin"   run a voice command as if spoken
+ */
+class PreviewActivity : Activity() {
+    private var shell: CarShell? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
+        MediaHub.start(this)
+        // the car display runs at 160 dpi (1 dp = 1 px); render the preview the same way
+        val carCtx = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply { densityDpi = 160 })
+        val s = CarShell(carCtx, CarLinkService::log)
+        shell = s
+        val frame = object : FrameLayout(this) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                val w = r - l; val h = b - t
+                val scale = minOf(w / W.toFloat(), h / H.toFloat())
+                val child = getChildAt(0)
+                child.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY))
+                child.layout(0, 0, W, H)
+                child.pivotX = 0f; child.pivotY = 0f
+                child.scaleX = scale; child.scaleY = scale
+                child.translationX = (w - W * scale) / 2; child.translationY = (h - H * scale) / 2
+            }
+        }
+        frame.setBackgroundColor(0xFF000000.toInt())
+        frame.addView(s.root, FrameLayout.LayoutParams(W, H))
+        setContentView(frame)
+        handle(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
+
+    private fun handle(i: Intent) {
+        val target = if (i.getBooleanExtra("car", false)) CarLinkService.shell ?: return else shell ?: return
+        val run = { handle(target, i) }
+        if (target === shell) run() else target.root.post(run)
+    }
+
+    override fun onDestroy() { shell?.dispose(); shell = null; super.onDestroy() }
+
+    companion object {
+        /** Car screen size in dp (the head unit's 1280x720 at 160 dpi). */
+        const val W = 1280
+        const val H = 720
+
+        fun handle(s: CarShell, i: Intent) {
+            i.getStringExtra("screen")?.let { name -> CarShell.Screen.entries.firstOrNull { it.name == name }?.let(s::show) }
+            i.getStringExtra("inject")?.let { fake(it, message = true) }
+            i.getStringExtra("notify")?.let { fake(it, message = false) }
+            i.getStringExtra("voice")?.let { Voice.handle(s, it) }
+        }
+
+        private fun fake(spec: String, message: Boolean) {
+            val (title, text) = spec.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            NotificationHub.inject(NotificationHub.Item("test:$title:${System.nanoTime()}", "app.glassdrive.test",
+                if (message) "WhatsApp" else "Test", title, text, System.currentTimeMillis(), message,
+                listOf("$title: $text"), null, null, null))
+        }
+    }
+}
