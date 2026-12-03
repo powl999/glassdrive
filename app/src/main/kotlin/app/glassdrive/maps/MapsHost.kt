@@ -67,7 +67,12 @@ object MapsHost {
             pkg == MAPS -> "-n $MAPS/com.google.android.maps.MapsActivity"
             else -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.component?.let { "-n ${it.flattenToShortString()}" } ?: return
         }
-        shell("am start --display $id $target")
+        // A task already running on the phone swallows the start ("delivered to top-most instance");
+        // move it onto the car display first. Fails harmlessly when it is already there or not running.
+        // Trampoline launchers (Teams) open their real activity on the phone: move again after the start.
+        val move = "t=\$(am stack list | grep -m1 ' $pkg/' | sed -E 's/.*taskId=([0-9]+).*/\\1/'); " +
+            "[ -n \"\$t\" ] && am display move-stack \$t $id >/dev/null 2>&1"
+        shell("$move; am start --display $id $target; sleep 2; $move; true")
     }
 
     fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
