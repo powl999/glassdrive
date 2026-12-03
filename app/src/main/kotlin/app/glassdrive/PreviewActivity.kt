@@ -8,8 +8,6 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import app.glassdrive.car.CarShell
-import app.glassdrive.car.SettingsScreen
-import app.glassdrive.car.SplitScreen
 import app.glassdrive.car.Voice
 import app.glassdrive.link.CarLinkService
 import app.glassdrive.notify.MediaHub
@@ -28,16 +26,6 @@ class PreviewActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        // Handle setStartScreen Extra (from SettingsScreen spinner)
-        if (intent.getStringExtra("setStartScreen") != null) {
-            val type = intent.getStringExtra("setStartScreen") ?: "large"
-            SettingsScreen.set(this, SettingsScreen.START_SCREEN, type)
-            SplitScreen.initForType(type)
-            finish()
-            return
-        }
-
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         MediaHub.start(this)
@@ -45,9 +33,6 @@ class PreviewActivity : Activity() {
         val carCtx = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply { densityDpi = 160 })
         val s = CarShell(carCtx, CarLinkService::log)
         shell = s
-        
-        // init split screen based on saved type
-        s.initStartScreen()
         val frame = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 val w = r - l; val h = b - t
