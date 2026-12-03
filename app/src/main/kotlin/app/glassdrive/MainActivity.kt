@@ -21,6 +21,7 @@ class MainActivity : Activity() {
             Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS,
         ), 1)
         logView = TextView(this).apply { textSize = 12f; setTextIsSelectable(true) }
         val scroll = ScrollView(this).apply { addView(logView) }

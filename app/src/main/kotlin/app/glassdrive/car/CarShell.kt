@@ -65,7 +65,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         root.addView(banner.view,FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(16) })
         NotificationHub.onChange += onHub
         NotificationHub.onNew += onBanner
-        undoFeatures = listOf(CameraScreen.install(this))
+        undoFeatures = listOf(CameraScreen.install(this), CallScreen.install(this))
         show(if (SettingsScreen.choice(ctx, SettingsScreen.START) == "split") Screen.SPLIT else Screen.HOME)
         updateBadges()
     }

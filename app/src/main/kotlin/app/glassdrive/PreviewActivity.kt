@@ -71,6 +71,7 @@ class PreviewActivity : Activity() {
             i.getStringExtra("inject")?.let { fake(it, message = true) }
             i.getStringExtra("notify")?.let { fake(it, message = false) }
             i.getStringExtra("voice")?.let { Voice.handle(s, it) }
+            i.getStringExtra("call")?.let { app.glassdrive.car.CallScreen.simulate(it) } // ringing | active | idle
             // handshake test against any car app service, e.g. com.spotify.music/com.spotify.carapplibrary.androidauto.AndroidAutoService
             i.getStringExtra("carapp")?.let { c -> android.content.ComponentName.unflattenFromString(c)?.let { app.glassdrive.apps.CarAppHost(s.ctx, it, s.log).connect() } }
             i.getStringExtra("app")?.let { app.glassdrive.apps.AppsScreen.selected = it; s.invalidate(CarShell.Screen.MUSIC); s.show(CarShell.Screen.MUSIC) }

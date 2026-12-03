@@ -52,6 +52,11 @@ class NotificationHub : NotificationListenerService() {
 
     private fun add(sbn: StatusBarNotification, announce: Boolean) {
         val n = sbn.notification
+        if (n.category == Notification.CATEGORY_CALL) {
+            caller = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            main.post { onCall.forEach { it() } }
+            return
+        }
         if (sbn.packageName == packageName || n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val e = n.extras
@@ -85,6 +90,10 @@ class NotificationHub : NotificationListenerService() {
         val onChange = LinkedHashSet<() -> Unit>()
         /** Called on the main thread for a fresh notification worth a banner. */
         val onNew = LinkedHashSet<(Item) -> Unit>()
+        /** Caller name from the dialer's call notification (needs no contacts permission). */
+        @Volatile var caller: String? = null
+            private set
+        val onCall = LinkedHashSet<() -> Unit>()
 
         fun component(ctx: Context) = ComponentName(ctx, NotificationHub::class.java)
         fun all(): List<Item> = synchronized(items) { items.sortedByDescending { it.time } }

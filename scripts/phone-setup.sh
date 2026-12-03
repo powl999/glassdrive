@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/.."
 scripts/deploy.sh
 A=scripts/adb.sh
-for p in BLUETOOTH_CONNECT BLUETOOTH_SCAN ACCESS_FINE_LOCATION NEARBY_WIFI_DEVICES POST_NOTIFICATIONS RECORD_AUDIO; do
+for p in BLUETOOTH_CONNECT BLUETOOTH_SCAN ACCESS_FINE_LOCATION NEARBY_WIFI_DEVICES POST_NOTIFICATIONS RECORD_AUDIO READ_PHONE_STATE ANSWER_PHONE_CALLS; do
   $A shell pm grant app.glassdrive android.permission.$p
 done
 $A shell cmd notification allow_listener app.glassdrive/app.glassdrive.notify.NotificationHub
