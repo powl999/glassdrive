@@ -71,6 +71,8 @@ class PreviewActivity : Activity() {
             i.getStringExtra("inject")?.let { fake(it, message = true) }
             i.getStringExtra("notify")?.let { fake(it, message = false) }
             i.getStringExtra("voice")?.let { Voice.handle(s, it) }
+            if (i.getBooleanExtra("mapsprobe", false)) app.glassdrive.maps.MapsProbe.run(s.ctx, s.log)
+            i.getStringExtra("mapssnap")?.let { name -> app.glassdrive.maps.MapsProbe.snapshotAll(s.ctx, s.log) }
             // simulated GPS fix "lat,lon,kmh,bearing" for the speed-camera warner
             i.getStringExtra("gps")?.split(",")?.map { it.trim().toDouble() }?.let { v ->
                 app.glassdrive.blitzer.CameraWarner.simulated = true
