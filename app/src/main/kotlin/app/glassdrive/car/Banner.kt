@@ -44,12 +44,31 @@ class Banner(private val shell: CarShell) {
             actions.addView(button("Vorlesen") { Speech.say(ctx, "${it.title} schreibt: ${it.text}") })
             if (it.canReply) actions.addView(button("Antworten") { dismiss(); InboxScreens.selected = it.key; shell.show(CarShell.Screen.MESSAGES) })
         }
-        main.removeCallbacks(hide)
-        view.visibility = View.VISIBLE
-        view.translationY = -ctx.dp(140).toFloat(); view.alpha = 0f
-        view.animate().translationY(0f).alpha(1f).setDuration(260).start()
-        main.postDelayed(hide, BANNER_MS)
+        reveal()
         shell.log("banner: ${it.app} ${it.title}")
+    }
+
+    /** Non-notification alert (speed camera, ...); tapping opens [target]. */
+    fun alert(icon: Int, tint: Int, titleText: String, text: String, target: CarShell.Screen?) {
+        item = null
+        alertTarget = target
+        glyph.set(icon, tint)
+        title.text = titleText
+        body.text = text
+        actions.removeAllViews()
+        reveal()
+    }
+
+    private var alertTarget: CarShell.Screen? = null
+
+    private fun reveal() {
+        main.removeCallbacks(hide)
+        if (view.visibility != View.VISIBLE || view.alpha < 1f) {
+            view.visibility = View.VISIBLE
+            view.translationY = -ctx.dp(140).toFloat(); view.alpha = 0f
+            view.animate().translationY(0f).alpha(1f).setDuration(260).start()
+        }
+        main.postDelayed(hide, BANNER_MS)
     }
 
     private fun button(label: String, onClick: () -> Unit) = Glass.text(ctx, label, 15f, bold = true).apply {
@@ -60,7 +79,7 @@ class Banner(private val shell: CarShell) {
     }
 
     private fun open() {
-        val it = item ?: return
+        val it = item ?: run { dismiss(); alertTarget?.let(shell::show); return }
         dismiss()
         if (it.isMessage) InboxScreens.selected = it.key
         shell.show(if (it.isMessage) CarShell.Screen.MESSAGES else CarShell.Screen.NOTIFICATIONS)

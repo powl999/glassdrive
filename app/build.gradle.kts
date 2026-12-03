@@ -23,3 +23,8 @@ android {
 dependencies {
     implementation(project(":protocol"))
 }
+
+dependencies {
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.3.20")
+    testImplementation("org.json:json:20240303")
+}

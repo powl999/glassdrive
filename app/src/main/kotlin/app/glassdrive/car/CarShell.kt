@@ -38,6 +38,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     val factories = HashMap<Screen, (CarShell) -> View>()
     private val onHub = { updateBadges() }
     private val onBanner = { item: NotificationHub.Item -> banner.show(item) }
+    private var undoFeatures: List<() -> Unit> = emptyList()
 
     init {
         root.addView(Glass.backdrop(ctx))
@@ -54,6 +55,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         root.addView(banner.view,FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(16) })
         NotificationHub.onChange += onHub
         NotificationHub.onNew += onBanner
+        undoFeatures = listOf(CameraScreen.install(this))
         show(Screen.HOME)
         updateBadges()
     }
@@ -124,5 +126,6 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         NotificationHub.onChange -= onHub
         NotificationHub.onNew -= onBanner
         banner.dispose()
+        undoFeatures.forEach { it() }
     }
 }

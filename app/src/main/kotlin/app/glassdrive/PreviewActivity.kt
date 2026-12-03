@@ -71,6 +71,13 @@ class PreviewActivity : Activity() {
             i.getStringExtra("inject")?.let { fake(it, message = true) }
             i.getStringExtra("notify")?.let { fake(it, message = false) }
             i.getStringExtra("voice")?.let { Voice.handle(s, it) }
+            // simulated GPS fix "lat,lon,kmh,bearing" for the speed-camera warner
+            i.getStringExtra("gps")?.split(",")?.map { it.trim().toDouble() }?.let { v ->
+                app.glassdrive.blitzer.CameraWarner.simulated = true
+                app.glassdrive.blitzer.CameraWarner.update(android.location.Location("test").apply {
+                    latitude = v[0]; longitude = v[1]; speed = (v.getOrElse(2) { 0.0 } / 3.6).toFloat(); bearing = v.getOrElse(3) { 0.0 }.toFloat()
+                })
+            }
         }
 
         private fun fake(spec: String, message: Boolean) {
