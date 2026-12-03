@@ -41,14 +41,17 @@ object MapsHost {
     fun attach(ctx: Context, pkg: String, surface: Surface, w: Int, h: Int, dpi: Int, log: (String) -> Unit): Boolean {
         this.log = log
         if (!permitted) return false
+        // Phone apps lay out 1.5x larger (Spotify at 160 dpi shows tiny controls or "rotate your device");
+        // their 48 dp targets become 72 car px. Maps keeps 1x so the map shows more area.
+        val useDpi = if (pkg == MAPS) dpi else dpi * 3 / 2
         val d = displays[pkg]
         if (d == null) {
-            val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface,
+            val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, useDpi, surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
             displays[pkg] = vd
-            log("app display ${vd.display.displayId} for $pkg ${w}x$h")
+            log("app display ${vd.display.displayId} for $pkg ${w}x$h at dpi $useDpi")
         } else {
-            d.resize(w, h, dpi); d.surface = surface
+            d.resize(w, h, useDpi); d.surface = surface
         }
         if (started.add(pkg)) launch(ctx, pkg, null)
         return true
