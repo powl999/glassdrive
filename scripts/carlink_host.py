@@ -47,7 +47,12 @@ def header(mtype, length):
 
 class Dongle:
     def __init__(self):
-        dev = usb.core.find(idVendor=VID, idProduct=PID)
+        dev = None
+        for _ in range(60):  # the dongle reboots itself while no host talks to it
+            dev = usb.core.find(idVendor=VID, idProduct=PID)
+            if dev is not None:
+                break
+            time.sleep(1)
         if dev is None:
             sys.exit("dongle 1314:1520 not found")
         if dev.is_kernel_driver_active(0):
