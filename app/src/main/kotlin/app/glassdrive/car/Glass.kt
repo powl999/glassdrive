@@ -16,7 +16,7 @@ import android.widget.TextView
 /** Liquid-glass design tokens and small view helpers for the car screen. */
 object Glass {
     const val TEXT = 0xF2FFFFFF.toInt()
-    const val TEXT_DIM = 0x99FFFFFF.toInt()
+    const val TEXT_DIM = 0xB8FFFFFF.toInt()
     const val STROKE = 0x4DFFFFFF
     const val BLUE = 0xFF5AC8FA.toInt()
     const val PINK = 0xFFFF6B9A.toInt()
@@ -98,6 +98,9 @@ object Glass {
     /** Press feedback: brighter glass, slight shrink; [onClick] on release. */
     fun pressable(v: View, radius: Int = 26, strong: Boolean = false, onClick: () -> Unit) {
         val ctx = v.context
+        // car touch target: at least 56 dp (Android Auto asks for 48+; gloves, bumps)
+        v.minimumWidth = ctx.dp(56); v.minimumHeight = ctx.dp(56)
+        (v as? TextView)?.let { it.minWidth = ctx.dp(56); it.minHeight = ctx.dp(56); if (it.gravity == Gravity.TOP or Gravity.START) it.gravity = Gravity.CENTER }
         v.background = panel(ctx, radius, strong)
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
