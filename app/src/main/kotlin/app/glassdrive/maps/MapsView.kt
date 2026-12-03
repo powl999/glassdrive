@@ -7,8 +7,13 @@ import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 
-/** Car UI pane showing Google Maps from [MapsHost]'s display; touches go to Maps. */
-class MapsView(ctx: Context, private val log: (String) -> Unit, private val fallback: () -> View) : FrameLayout(ctx) {
+/** Car UI pane showing a phone app ([pkg], Google Maps by default) from [MapsHost]; touches go to it. */
+class MapsView(
+    ctx: Context,
+    private val log: (String) -> Unit,
+    private val pkg: String = MapsHost.MAPS,
+    private val fallback: () -> View,
+) : FrameLayout(ctx) {
     private val surfaceView = SurfaceView(ctx)
     private var live = false
 
@@ -17,13 +22,13 @@ class MapsView(ctx: Context, private val log: (String) -> Unit, private val fall
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
             override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
-                live = MapsHost.attach(context, h.surface, w, hgt, resources.displayMetrics.densityDpi, log)
+                live = MapsHost.attach(context, pkg, h.surface, w, hgt, resources.displayMetrics.densityDpi, log)
                 if (!live) post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
             }
-            override fun surfaceDestroyed(h: SurfaceHolder) { MapsHost.detach() }
+            override fun surfaceDestroyed(h: SurfaceHolder) { MapsHost.detach(pkg) }
         })
     }
 
     override fun onInterceptTouchEvent(e: MotionEvent) = live
-    override fun onTouchEvent(e: MotionEvent): Boolean { if (live) MapsHost.touch(e); return live }
+    override fun onTouchEvent(e: MotionEvent): Boolean { if (live) MapsHost.touch(pkg, e); return live }
 }

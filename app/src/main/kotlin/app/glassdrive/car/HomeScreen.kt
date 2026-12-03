@@ -14,7 +14,7 @@ object HomeScreen {
 
     val tiles = listOf(
         Tile(R.drawable.ic_nav, "Navigation", Glass.BLUE, Screen.SPLIT),
-        Tile(R.drawable.ic_music, "Musik", Glass.PINK, Screen.MUSIC),
+        Tile(R.drawable.ic_music, "Musik & Apps", Glass.PINK, Screen.MUSIC),
         Tile(R.drawable.ic_chat, "Nachrichten", Glass.YELLOW, Screen.MESSAGES),
         Tile(R.drawable.ic_bell, "Mitteilungen", Glass.GREEN, Screen.NOTIFICATIONS),
         Tile(R.drawable.ic_camera, "Blitzer", Glass.ORANGE, Screen.CAMERAS),

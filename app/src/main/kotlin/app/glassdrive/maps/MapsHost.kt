@@ -6,7 +6,6 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.net.Uri
 import android.os.IBinder
-import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
@@ -17,15 +16,16 @@ import rikka.shizuku.SystemServiceHelper
 import kotlin.concurrent.thread
 
 /**
- * Google Maps on a GlassDrive-owned virtual display (see docs/maps-feasibility.md).
- * Shizuku (shell rights) starts Maps on that display and injects the car's touches into it.
+ * Phone apps on GlassDrive-owned virtual displays (Google Maps, Spotify, any app that refuses to
+ * be hosted otherwise). Shizuku (shell rights) starts the app on its display and injects the car's
+ * touches into it. One display per package, sized like the car pane that shows it.
  */
 object MapsHost {
     const val MAPS = "com.google.android.apps.maps"
     private const val REQUEST = 4711
 
-    private var display: VirtualDisplay? = null
-    private var started = false
+    private val displays = HashMap<String, VirtualDisplay>()
+    private val started = HashSet<String>()
     private var inputManager: Any? = null
     private var inject: java.lang.reflect.Method? = null
     private var log: (String) -> Unit = {}
@@ -37,36 +37,42 @@ object MapsHost {
 
     fun requestPermission() { if (available && !permitted) runCatching { Shizuku.requestPermission(REQUEST) } }
 
-    /** The car view got a surface: show the Maps display on it (creating it and starting Maps once). */
-    fun attach(ctx: Context, surface: Surface, w: Int, h: Int, dpi: Int, log: (String) -> Unit): Boolean {
+    /** A car view for [pkg] got a surface: show that app's display on it (create + launch once). */
+    fun attach(ctx: Context, pkg: String, surface: Surface, w: Int, h: Int, dpi: Int, log: (String) -> Unit): Boolean {
         this.log = log
         if (!permitted) return false
-        val d = display
+        val d = displays[pkg]
         if (d == null) {
-            display = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive Maps", w, h, dpi, surface,
+            val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
-            log("maps display ${display!!.display.displayId} ${w}x$h")
+            displays[pkg] = vd
+            log("app display ${vd.display.displayId} for $pkg ${w}x$h")
         } else {
             d.resize(w, h, dpi); d.surface = surface
         }
-        if (!started) { started = true; launch(null) }
+        if (started.add(pkg)) launch(ctx, pkg, null)
         return true
     }
 
-    fun detach() { display?.surface = null }
+    fun detach(pkg: String) { displays[pkg]?.surface = null }
 
-    /** Starts Maps on the car display; with [dest] straight into navigation. */
-    fun launch(dest: String?) {
-        val id = display?.display?.displayId ?: return
-        val target = if (dest == null) "-n $MAPS/com.google.android.maps.MapsActivity"
-        else "-a android.intent.action.VIEW -d '${"google.navigation:q=" + Uri.encode(dest)}' $MAPS"
+    /** Starts [pkg] on its car display; Maps with [dest] goes straight into navigation. */
+    fun launch(ctx: Context, pkg: String, dest: String?) {
+        val id = displays[pkg]?.display?.displayId ?: return
+        val target = when {
+            dest != null -> "-a android.intent.action.VIEW -d '${"google.navigation:q=" + Uri.encode(dest)}' $pkg"
+            pkg == MAPS -> "-n $MAPS/com.google.android.maps.MapsActivity"
+            else -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.component?.let { "-n ${it.flattenToShortString()}" } ?: return
+        }
         shell("am start --display $id $target")
     }
 
-    fun release() { display?.release(); display = null; started = false }
+    fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
+
+    fun release() { displays.values.forEach { it.release() }; displays.clear(); started.clear() }
 
     /** Runs a shell command with Shizuku's shell rights (newProcess is hidden in API 13, still there). */
-    fun shell(cmd: String) = thread(name = "maps-shell") {
+    fun shell(cmd: String) = thread(name = "app-shell") {
         runCatching {
             val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
             m.isAccessible = true
@@ -77,9 +83,9 @@ object MapsHost {
         }.onFailure { log("shell failed: $it") }
     }
 
-    /** Re-targets a touch from the car view to the Maps display and injects it with shell rights. */
-    fun touch(e: MotionEvent) {
-        val id = display?.display?.displayId ?: return
+    /** Re-targets a touch from the car view to [pkg]'s display and injects it with shell rights. */
+    fun touch(pkg: String, e: MotionEvent) {
+        val id = displays[pkg]?.display?.displayId ?: return
         runCatching {
             val im = inputManager ?: run {
                 HiddenApiBypass.addHiddenApiExemptions("")
@@ -93,8 +99,6 @@ object MapsHost {
             MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(ev, id)
             m.invoke(im, ev, 0) // async
             ev.recycle()
-        }.onFailure { log("maps touch: $it") }
+        }.onFailure { log("app touch: $it") }
     }
-
-    @Suppress("unused") private fun now() = SystemClock.uptimeMillis()
 }

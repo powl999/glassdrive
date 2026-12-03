@@ -18,7 +18,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     enum class Screen(val icon: Int, val label: String, val tint: Int) {
         HOME(R.drawable.ic_home, "Home", Glass.TEXT),
         SPLIT(R.drawable.ic_split, "Split", Glass.BLUE),
-        MUSIC(R.drawable.ic_music, "Musik", Glass.PINK),
+        MUSIC(R.drawable.ic_music, "Apps", Glass.PINK),
         MESSAGES(R.drawable.ic_chat, "Nachrichten", Glass.YELLOW),
         NOTIFICATIONS(R.drawable.ic_bell, "Mitteilungen", Glass.GREEN),
         CAMERAS(R.drawable.ic_camera, "Blitzer", Glass.ORANGE),
@@ -95,7 +95,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     /** Starts navigation; the Maps feature replaces this to show it in the car's map pane. */
     var navigator: (String) -> Unit = { dest ->
-        if (app.glassdrive.maps.MapsHost.permitted) app.glassdrive.maps.MapsHost.launch(dest)
+        if (app.glassdrive.maps.MapsHost.permitted) app.glassdrive.maps.MapsHost.navigate(ctx, dest)
         else runCatching { ctx.startActivity(Voice.mapsIntent(dest)) }.onFailure { log("maps: $it") }
     }
 
@@ -109,12 +109,13 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         Screen.SPLIT -> SplitScreen.view(this)
         Screen.MESSAGES -> InboxScreens.messages(this)
         Screen.NOTIFICATIONS -> InboxScreens.notifications(this)
-        Screen.MUSIC -> melo(full = true) ?: NowPlayingCard.full(this)
+        Screen.MUSIC -> app.glassdrive.apps.AppsScreen.view(this)
         Screen.SETTINGS -> SettingsScreen.view(this)
         else -> placeholder(s)
     }
 
     private val appHosts = ArrayList<app.glassdrive.apps.CarAppHost>()
+    fun trackHost(h: app.glassdrive.apps.CarAppHost) { appHosts += h }
 
     /** Melo hosted through the Car App Library, or null when Melo (or its car service) is missing. */
     fun melo(full: Boolean): View? {
