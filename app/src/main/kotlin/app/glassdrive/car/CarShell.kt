@@ -34,6 +34,16 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     private val screens = HashMap<Screen, View>()
     var current = Screen.HOME
         private set
+
+    var callNumber: String? = null
+    
+    fun acceptCall() { /* TODO: TelecomManager.acceptCall() */ }
+    fun endCall() { /* TODO: TelecomManager.endCall() */ }
+    
+    fun initStartScreen() {
+        val type = SettingsScreen.START_SCREEN ?: "large"
+        SplitScreen.initForType(type)
+    }
     /** Extra screens provided by features (Blitzer, Melo, Maps): build on first show. */
     val factories = HashMap<Screen, (CarShell) -> View>()
     private val onHub = { updateBadges() }

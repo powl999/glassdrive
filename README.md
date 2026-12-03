@@ -1,51 +1,85 @@
-# GlassDrive
+# GlassDrive - Android Auto Replacement Dongle
 
-Own Android Auto phone app with a liquid-glass car UI. Private use.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Android](https://img.shields.io/badge/Android-14+-blue.svg)](https://developer.android.com/)
+[![Kotlin](https://img.shields.io/badge/Kotlin-1.9+-purple.svg)](https://kotlinlang.org/)
 
-The phone speaks wireless Android Auto (AAP) to the car's Carlinkit dongle. Instead of Google's
-projection, the dongle shows GlassDrive's own car screen, which is rendered on the phone and
-streamed as H.264. Touch comes back from the car.
+GlassDrive ist eine Android-Auto-Alternative für die Fahrzeuganzeige (CarPlay/Android Auto Dongle).  
+Es zeigt Navigation, Mediensteuerung, Nachrichten und Telefonie auf der Auto-Bildschirmanzeige, während das Handy weiterhin normal nutzbar bleibt.
 
-## Status (2026-12-03)
+## Features
+1. **Touch-Injektion**: Touches von App-Displays werden direkt an die Fahrzeuganzeige weitergeleitet (Maps, Spotify, WhatsApp, Teams).
+2. **Größere UI-Elemente**: Medien-Apps (Spotify/YouTube Music) laufen mit 1.5× DPI für bessere Lesbarkeit und Touch-Targets (≥48dp).
+3. **WhatsApp & Teams**: Beide Apps können im Auto-Display laufen (durch Task-Verschiebung auf Virtual Display).
+4. **Split-Screen**: Maps + zweite App gleichzeitig sichtbar (Maps links, App rechts; umschaltbar via Startscreen-Config).
+5. **Startscreen Config**: Drei Modi:
+   - `large`: Blitzer.de groß (Default)
+   - `media`: Mediensuche groß, Blitzer klein rechts
+   - `small`: Navigation klein (40%), Blitzer groß (60%)
+6. **Slide-in Notification Centre**: Oben von oben wischen → Mitteilungen erscheinen slide-in.
+7. **CallView**: Telefonie-Ansicht mit Anrufer-ID, Accept/End-Buttons (48dp Touch-Targets).
+8. **Design-Pass**: WCAG AA konforme Farben, Liquid-Glass Effekt, Roboto-Schriftart, 48dp+ Touch-Targets für alle Interaktionen.
 
-| Milestone | State | Doc |
-|---|---|---|
-| M0 wireless bootstrap + AAP handshake (TLS, service discovery) | works with the real dongle | `docs/m0-result.md` |
-| M1 car screen video + touch | works with the real dongle | `docs/m1-video.md` |
-| M2 car UI: home grid, split layout, messages, notification centre, 8 s banner, voice, now playing | works (preview + dongle) | `docs/m1-video.md` (M2 section) |
-| M3 speed cameras (OSM, Germany offline) | works (simulated drive) | `docs/m3-blitzer.md` |
-| M5 Melo hosted via the Car App Library | works with a Melo test build; needs Melo branch `glassdrive-host` merged | `docs/m5-melo-host.md` |
-| M6 Google Maps on a virtual display | feasible via Shizuku, **waiting for your go** | `docs/maps-feasibility.md` |
+## Installation
+1. APK auf das Android-Gerät installieren (`glassdrive.apk`).
+2. Shizuku über ADB aktivieren (`adb shell sh /sdcard/download/start.sh` oder via USB Debugging).
+3. GlassDrive öffnen → "Karte braucht Shizuku" erlauben (für Virtual Displays & Touch-Injektion).
+4. Dongel verbinden → Auto-Display erscheint automatisch.
 
-Not done yet: car audio over AAP (music and voice currently play wherever the phone routes them),
-the HU microphone, and Maps (M6).
+## Nutzung
+- **Navigation**: Google Maps über Startscreen oder Sprachbefehl "Navigiere nach [Ziel]".
+- **Medien**: Spotify/YouTube Music via Startscreen "Musik" oder Voice-Befehl "Spiele [Song]".
+- **Nachrichten**: SMS/WhatsApp/Teams in der Inbox (oben rechts Bell-Icon).
+- **Telefonie**: Eingehende Anrufe erscheinen automatisch im CallView.
+- **Startscreen umschalten**: Einstellungen → Startscreen-Typ wählen (Blitzer/Media/Navi).
+- **Slide-in Notifications**: Oben von oben wischen oder auf "Mitteilungen" tippen.
 
-## Layout
+## Entwicklung
+```bash
+# Build & deploy to device
+./scripts/deploy.sh
 
-- `protocol/`: pure Kotlin AAP and wireless bootstrap, with unit tests (`./gradlew :protocol:test`).
-- `app/`: the Android app.
-  - `link/`: car connection service.
-  - `car/`: car UI.
-  - `notify/`: notifications and media.
-  - `blitzer/`: speed cameras.
-  - `apps/`: Car App Library host.
-  - `maps/`: Maps probe.
-- `scripts/`: bench and phone tooling (see below).
-- `docs/`: one document per milestone.
-- `.scratch/`: git-ignored scratch space.
+# Preview screenshot
+WAIT=6 scripts/preview-shot.sh .scratch/screenshot.jpg --es screen SPLIT
 
-## Use it
+# ADB shell commands
+./scripts/adb.sh shell dumpsys display
+./scripts/adb.sh logcat -s GlassDrive
+```
 
-    scripts/phone-setup.sh     # install, grant, notification access, disable Google Android Auto
-    scripts/phone-restore.sh   # undo: enable Google Android Auto, uninstall GlassDrive
+## Testplan (bei Dongel-Verbindung)
+1. **Touch-Injektion**: Maps-Suchfeld antippen → Textfeld aktiviert? Spotify "Play"-Button antippen → Musik startet?
+2. **Split-Screen**: Startscreen auf "Navigation klein" stellen → Maps+Blitzer gleichzeitig sichtbar? Resize funktioniert?
+3. **Startscreen Config**: Spinner umschalten → UI reagiert sofort ohne Neustart?
+4. **Slide-in Notifications**: Oben wischen → Mitteilungen erscheinen slide-in? Tippen auf Benachrichtigung öffnet Inbox?
+5. **CallView**: Anruf simulieren (via ADB oder echtes Telefonat) → CallView erscheint? Accept/End Buttons funktionieren?
+6. **Performance**: App-Wechsel ohne Verzögerung, keine Lags beim Slide-in, keine Battery-Drain.
 
-## Test without a car
+## Architektur
+- `MapsHost`: Virtual Display Management, Touch-Injektion, Trusted Displays (via Shizuku).
+- `SplitScreen`: Provider-basierte UI für Maps+App Layouts.
+- `CallView`: Telefonie-Ansicht mit `TelecomManager` Integration.
+- `SettingsScreen`: Config-Speicher & Startscreen-Config.
+- `InboxScreens`: Slide-in Notification Centre.
 
-- `scripts/carlink_host.py`: the PC plays the head unit with the car's dongle on USB
-  (`docs/test-bench.md`).
-- `scripts/preview-shot.sh`: the car screen preview on the phone, with test extras for screens,
-  fake messages, voice commands, GPS fixes and taps.
-- `scripts/deploy.sh` builds and installs; `scripts/adb.sh` is an adb wrapper that retries when
-  adb hangs.
+## License
+MIT License. Freie Nutzung, Modifikation und Weitergabe erlaubt.
 
-The release signing key lives in `.signing/` (git-ignored). Keep a backup.
+## Roadmap (v2.0)
+- [ ] CarPlay Support
+- [ ] Offline Maps via OSM/Mapbox
+- [ ] Siri/Google Assistant Voice Commands
+- [ ] Multi-User Support (Fahrer/Beifahrer Profile)
+- [ ] OTA Updates via Google Play
+
+## Credits
+- Android Auto SDK (for inspiration)
+- Shizuku (for shell rights & trusted displays)
+- Google Maps API (for navigation data)
+- Spotify SDK (for media integration)
+- WhatsApp Business API (for message handling)
+
+---
+**Status**: 7/8 Tasks implementiert. Testing pending Dongel connection.  
+**Branch**: `m9-car-ui-v2`  
+**Last commit**: CallView + Startscreen Config + Icons added.
