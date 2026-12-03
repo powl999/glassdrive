@@ -35,7 +35,7 @@ object SplitScreen {
     }
 
     /** Second app pane (for Spotify, WhatsApp etc.) */
-    var secondAppPane: ((CarShell) -> View?)? = null
+    var secondAppPane: ((CarShell) -> View?)? = { it.melo(full = true) ?: NowPlayingCard.full(it) }
 
     var expandedMode = false
 
@@ -76,7 +76,8 @@ object SplitScreen {
                 expandedMode = !expandedMode
                 shell.log("SplitScreen: Media expand mode = $expandedMode")
                 if (secondAppPane?.invoke(shell) != null) shell.log("Second app ready for expansion")
-                // Trigger rebuild by calling invalidate or navigating back
+                // Trigger rebuild
+                shell.invalidate(CarShell.Screen.SPLIT); shell.show(CarShell.Screen.SPLIT)
             }
         }
         side.addView(mediaExpand, Glass.lp(Glass.MATCH, ctx.dp(86)).apply { gravity = Gravity.CENTER_VERTICAL })
