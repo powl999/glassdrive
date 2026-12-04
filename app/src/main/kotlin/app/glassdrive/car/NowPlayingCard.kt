@@ -20,6 +20,9 @@ object NowPlayingCard {
         val bgArt = ImageView(ctx).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             alpha = 0.55f
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                setRenderEffect(android.graphics.RenderEffect.createBlurEffect(48f, 48f, android.graphics.Shader.TileMode.CLAMP))
+            }
         }
         val art = ImageView(ctx).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
