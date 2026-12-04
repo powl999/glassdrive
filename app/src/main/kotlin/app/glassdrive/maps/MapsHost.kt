@@ -78,7 +78,7 @@ object MapsHost {
         launch(ctx, pkg, null)
     }
 
-    private fun ensureRunning(ctx: Context, pkg: String) {
+    fun ensureRunning(ctx: Context, pkg: String) {
         val id = displays[pkg]?.display?.displayId ?: return
         val target = targetFor(ctx, pkg, null) ?: return
         // If the app was closed or crashed on its display, bring it back without disturbing live tasks.

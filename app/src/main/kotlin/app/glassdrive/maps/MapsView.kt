@@ -5,6 +5,8 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.os.Handler
+import android.os.Looper
 import android.widget.FrameLayout
 
 /** Car UI pane showing a phone app ([pkg], Google Maps by default) from [MapsHost]; touches go to it. */
@@ -22,9 +24,12 @@ class MapsView(
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
             override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+                log("map surface: $pkg ${w}x${hgt}")
                 val carDpi = if (w < 500) 210 else 240
                 live = MapsHost.attach(context, pkg, h.surface, w, hgt, carDpi, log)
-                if (!live) post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
+                if (live) {
+                    postDelayed({ MapsHost.ensureRunning(context, pkg) }, 800)
+                } else post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
             }
             override fun surfaceDestroyed(h: SurfaceHolder) { MapsHost.detach(pkg) }
         })

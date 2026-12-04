@@ -41,7 +41,9 @@ object MediaHub {
         try {
             val comp = NotificationHub.component(ctx)
             msm.addOnActiveSessionsChangedListener({ list -> pick(ctx, list.orEmpty()) }, comp, main)
-            pick(ctx, msm.getActiveSessions(comp))
+            val sessions = msm.getActiveSessions(comp)
+            log("MediaHub sessions: ${sessions.joinToString { it.packageName + ":" + (it.playbackState?.state ?: -1) }}")
+            pick(ctx, sessions)
             started = true
         } catch (e: Exception) { log("MediaHub start failed: $e") }
     }
@@ -134,7 +136,8 @@ object MediaHub {
                 log("MediaHub max retries; no session")
                 return
             }
-            if (c == null && !autoplayLaunched) {
+            val state = c?.playbackState?.state
+            if ((c == null || state == PlaybackState.STATE_NONE || state == PlaybackState.STATE_STOPPED) && !autoplayLaunched) {
                 autoplayLaunched = true
                 launchPreferred(ctx, log)
             }
