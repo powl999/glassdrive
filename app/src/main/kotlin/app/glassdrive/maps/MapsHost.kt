@@ -1,6 +1,9 @@
 package app.glassdrive.maps
 
+import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -49,13 +52,13 @@ object MapsHost {
         if (!permitted) return false
         val d = displays[pkg]
         if (d == null) {
-            val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+            val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+            val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface, flags)
             displays[pkg] = vd
+            log("app display ${vd.display.displayId} for $pkg ${w}x$h flags=0x${flags.toString(16)}")
             setLocalIme(vd.display.displayId)
-            log("app display ${vd.display.displayId} for $pkg ${w}x$h")
         } else {
             d.resize(w, h, dpi); d.surface = surface
         }
@@ -73,6 +76,21 @@ object MapsHost {
         shell("am force-stop $pkg; am start --display $id -f 0x10008000 $target")
     }
 
+    /** Same launch from our own uid, which owns the (private) display; shell rights are only a fallback. */
+    fun launchLocal(ctx: Context, pkg: String, dest: String? = null) {
+        val id = displays[pkg]?.display?.displayId ?: return
+        val intent = when {
+            dest != null -> Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(dest))).setPackage(pkg)
+            pkg in directActivities -> Intent().setComponent(ComponentName.unflattenFromString(directActivities[pkg]!!)!!)
+            else -> ctx.packageManager.getLaunchIntentForPackage(pkg)
+        }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
+        runCatching { ctx.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle()) }
+            .onFailure {
+                log("app launch local $pkg: $it")
+                launch(ctx, pkg, dest) // shell: bypasses the background-activity-start limit
+            }
+    }
+
     fun relaunch(ctx: Context, pkg: String) {
         started.add(pkg)
         launch(ctx, pkg, null)
@@ -80,9 +98,10 @@ object MapsHost {
 
     fun ensureRunning(ctx: Context, pkg: String) {
         val id = displays[pkg]?.display?.displayId ?: return
-        val target = targetFor(ctx, pkg, null) ?: return
         // If the app was closed or crashed on its display, bring it back without disturbing live tasks.
-        shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{ok=1} END{exit !ok}' || am start --display $id -f 0x10000000 $target")
+        shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{ok=1} END{exit !ok}' && echo alive || echo down") { out ->
+            if (out.trim() == "down") launchLocal(ctx, pkg)
+        }
     }
 
     private fun targetFor(ctx: Context, pkg: String, dest: String?): String? = when {
@@ -96,7 +115,7 @@ object MapsHost {
     fun release() { displays.values.forEach { it.release() }; displays.clear(); started.clear() }
 
     /** Runs a shell command with Shizuku's shell rights (newProcess is hidden in API 13, still there). */
-    fun shell(cmd: String) = thread(name = "app-shell") {
+    fun shell(cmd: String, onDone: (String) -> Unit = {}) = thread(name = "app-shell") {
         runCatching {
             val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
             m.isAccessible = true
@@ -104,6 +123,7 @@ object MapsHost {
             val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
             p.waitFor()
             log("shell: $cmd -> ${out.trim().lines().lastOrNull() ?: ""}")
+            onDone(out)
         }.onFailure { log("shell failed: $it") }
     }
 

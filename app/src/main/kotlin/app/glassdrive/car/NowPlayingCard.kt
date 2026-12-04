@@ -102,7 +102,12 @@ object NowPlayingCard {
         val artist = Glass.text(ctx, "", if (full) 20f else 14f, Glass.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         val play = control(shell, R.drawable.ic_play, full) { MediaHub.playPause() }
         val app = if (full) Glass.text(ctx, "", 15f, Glass.TEXT_DIM) else null
-        val parts = Parts(art, title, artist, play, app)
+        val progress = if (full) ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; isIndeterminate = false
+            progressTintList = android.content.res.ColorStateList.valueOf(Glass.PINK)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
+        } else null
+        val parts = Parts(art, title, artist, play, app, progress)
 
         val root: View = if (full) Glass.hbox(ctx, Gravity.CENTER).apply {
             setPadding(ctx.dp(30), ctx.dp(24), ctx.dp(30), ctx.dp(24))
@@ -110,6 +115,7 @@ object NowPlayingCard {
             addView(Glass.vbox(ctx).apply {
                 setPadding(ctx.dp(36), 0, 0, 0)
                 addView(app); addView(title.apply { setPadding(0, ctx.dp(8), 0, 0) }); addView(artist.apply { setPadding(0, ctx.dp(8), 0, 0) })
+                addView(progress, Glass.lp(Glass.MATCH, ctx.dp(6)).apply { topMargin = ctx.dp(18) })
                 addView(Glass.hbox(ctx).apply {
                     setPadding(0, ctx.dp(28), 0, 0)
                     addView(control(shell, R.drawable.ic_prev, true) { MediaHub.previous() }, Glass.lp(ctx.dp(96), ctx.dp(96)))

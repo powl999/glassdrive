@@ -84,6 +84,11 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         railButtons[s] = this
     }
 
+    fun showLauncher() {
+        screens.remove(Screen.MUSIC)
+        show(Screen.MUSIC)
+    }
+
     fun show(s: Screen) {
         if (s != current || content.childCount == 0) log("screen: ${s.label}")
         current = s

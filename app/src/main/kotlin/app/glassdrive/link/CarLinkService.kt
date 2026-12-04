@@ -221,7 +221,10 @@ class CarLinkService : Service() {
                 val input = services.headUnit?.input
                 car?.touch(action, actionIndex, pointers, input?.touchW ?: 0, input?.touchH ?: 0)
             }
-            override fun onKey(keycode: Int, down: Boolean, longPress: Boolean) { log("key $keycode down=$down") }
+            override fun onKey(keycode: Int, down: Boolean, longPress: Boolean) {
+                log("key $keycode down=$down")
+                if (down && keycode == android.view.KeyEvent.KEYCODE_BACK) shell?.showLauncher()
+            }
             override fun onSensor(type: Int, data: ByteArray) { log("sensor $type: ${data.toHex()}") }
         })
         session.services = services

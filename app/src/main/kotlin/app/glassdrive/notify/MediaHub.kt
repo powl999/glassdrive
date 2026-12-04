@@ -1,6 +1,7 @@
 package app.glassdrive.notify
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -8,6 +9,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 
 /** Follows the phone's active media session (Melo, Spotify, ...) for the car's now-playing card. */
 object MediaHub {
@@ -25,6 +27,7 @@ object MediaHub {
     private var controller: MediaController? = null
     private var lastPackage: String? = null
     private var started = false
+    private var appContext: Context? = null
     val onChange = LinkedHashSet<(NowPlaying?) -> Unit>()
     var current: NowPlaying? = null
         private set
@@ -37,6 +40,7 @@ object MediaHub {
 
     fun start(ctx: Context, log: (String) -> Unit = {}) {
         if (started) return
+        appContext = ctx.applicationContext
         val msm = ctx.getSystemService(MediaSessionManager::class.java)
         try {
             val comp = NotificationHub.component(ctx)
@@ -70,19 +74,29 @@ object MediaHub {
         }
     }
 
+    /**
+     * PlaybackState only reports the position when it changes; while playing the real position is
+     * the reported one plus the time since it was set. Without this the progress bar stands still.
+     */
+    internal fun livePosition(positionMs: Long, lastUpdateElapsedMs: Long, playing: Boolean, nowElapsedMs: Long): Long {
+        val p = positionMs.coerceAtLeast(0)
+        return if (playing && lastUpdateElapsedMs > 0) p + (nowElapsedMs - lastUpdateElapsedMs).coerceAtLeast(0) else p
+    }
+
     private fun update(ctx: Context? = null) {
         if (ctx != null) appLabel = { pkg ->
             try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
         }
         val c = controller
         val m = c?.metadata
+        val ps = c?.playbackState
         current = if (c == null || m == null) null else NowPlaying(
             appLabel(c.packageName),
             m.getString(MediaMetadata.METADATA_KEY_TITLE) ?: m.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: "",
             m.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: "",
             m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART),
-            c.playbackState?.state == PlaybackState.STATE_PLAYING,
-            c.playbackState?.position?.coerceAtLeast(0) ?: 0,
+            ps?.state == PlaybackState.STATE_PLAYING,
+            livePosition(ps?.position ?: 0, ps?.lastPositionUpdateTime ?: 0, ps?.state == PlaybackState.STATE_PLAYING, SystemClock.elapsedRealtime()),
             m.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0),
         )
         main.post { onChange.forEach { it(current) } }
@@ -90,62 +104,84 @@ object MediaHub {
         if (current?.playing == true) main.postDelayed(positionTicker, 1000)
     }
 
-    fun playPause() { controller?.let { if (it.playbackState?.state == PlaybackState.STATE_PLAYING) it.transportControls.pause() else it.transportControls.play() } }
+    /** Play/pause on the active session; with no session at all this starts one (see [resumeAutoplay]). */
+    fun playPause() {
+        val c = controller
+        when {
+            c == null -> appContext?.let { resumeAutoplay(it) }
+            c.playbackState?.state == PlaybackState.STATE_PLAYING -> c.transportControls.pause()
+            else -> c.transportControls.play()
+        }
+    }
+
     fun resume() {
         val c = controller ?: return
         if (c.playbackState?.state != PlaybackState.STATE_PLAYING) c.transportControls.play()
     }
+
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
     fun playFromSearch(query: String) { controller?.transportControls?.playFromSearch(query, null) }
     val packageName get() = controller?.packageName
 
-    private var autoplayRetryCount = 0
-    private var autoplayRunning = false
-    private var autoplayLaunched = false
+    /** Music apps that are known to come back with a media session when they are just started. */
+    private val preferred = listOf("in.melo", "com.spotify.music", "com.google.android.apps.youtube.music")
 
-    private fun launchPreferred(ctx: Context, log: (String) -> Unit) {
-        val pkg = lastPackage ?: listOf("in.melo", "com.spotify.music", "com.google.android.apps.youtube.music")
-            .firstOrNull { runCatching { ctx.packageManager.getLaunchIntentForPackage(it) }.getOrNull() != null }
-            ?: return
+    /**
+     * Starts the music app so a media session exists at all. Shell's `am start` gets past the
+     * background-activity-start limit a service has; our own startActivity is the fallback.
+     */
+    private fun launchApp(ctx: Context, log: (String) -> Unit) {
+        val pkg = lastPackage ?: preferred.firstOrNull {
+            runCatching { ctx.packageManager.getLaunchIntentForPackage(it) }.getOrNull() != null
+        } ?: return
         lastPackage = pkg
-        val intent = android.content.Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-            .setPackage(pkg)
-            .putExtra(android.app.SearchManager.QUERY, "")
-            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { ctx.startActivity(intent) }
-            .onFailure {
-                log("MediaHub start $pkg failed: $it")
-                runCatching { ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
+        val intent = ctx.packageManager.getLaunchIntentForPackage(pkg)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (app.glassdrive.maps.MapsHost.available && intent?.component != null) {
+            app.glassdrive.maps.MapsHost.shell("am start -f 0x10008000 -n ${intent.component!!.flattenToShortString()}")
+        } else runCatching { ctx.startActivity(intent) }
+            .onFailure { log("MediaHub start $pkg failed: $it") }
+        log("MediaHub launching $pkg")
     }
 
+    private var autoplayRunning = false
+
+    /**
+     * Gets music playing after the car is ready: starts the app when no session showed up, and
+     * drives the session with prepare()/play() while it stays in NONE or STOPPED.
+     */
     fun resumeAutoplay(ctx: Context, log: (String) -> Unit = {}) {
         if (autoplayRunning) return
         autoplayRunning = true
-        autoplayRetryCount = 0
-        autoplayLaunched = false
+        var attempts = 0
+        var launches = 0
         fun attempt() {
             if (!started) { autoplayRunning = false; return }
+            attempts++
             val c = controller
-            if (c?.playbackState?.state == PlaybackState.STATE_PLAYING) { autoplayRunning = false; return }
-            autoplayRetryCount++
-            if (autoplayRetryCount > 8) {
+            val state = c?.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING) {
                 autoplayRunning = false
-                log("MediaHub max retries; no session")
+                log("MediaHub autoplay: playing via ${c.packageName}")
                 return
             }
-            val state = c?.playbackState?.state
-            if ((c == null || state == PlaybackState.STATE_NONE || state == PlaybackState.STATE_STOPPED) && !autoplayLaunched) {
-                autoplayLaunched = true
-                launchPreferred(ctx, log)
+            if (attempts > 14) {
+                autoplayRunning = false
+                log("MediaHub autoplay gave up: session=${c?.packageName} state=$state")
+                return
             }
-            runCatching { c?.transportControls?.play() }
-                .onFailure { log("MediaHub play failed: $it") }
-            log("MediaHub resume attempt $autoplayRetryCount${if (c == null) " (waiting for session)" else ""}")
+            when {
+                c == null -> if (launches < 4 && (attempts == 1 || attempts % 4 == 0)) { launches++; launchApp(ctx, log) }
+                state == PlaybackState.STATE_NONE || state == PlaybackState.STATE_STOPPED -> {
+                    runCatching { c.transportControls.prepare() }
+                    if (launches < 4 && attempts % 6 == 0) { launches++; launchApp(ctx, log) }
+                }
+            }
+            runCatching { c?.transportControls?.play() }.onFailure { log("MediaHub play failed: $it") }
+            log("MediaHub resume attempt $attempts${if (c == null) " (waiting for session)" else " state=$state"}")
             main.postDelayed(::attempt, 1500)
         }
-        main.postDelayed(::attempt, 1500)
+        main.postDelayed(::attempt, 1000)
     }
 }
