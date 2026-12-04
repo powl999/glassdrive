@@ -195,12 +195,16 @@ class CarLinkService : Service() {
             override fun onVideoReady(config: HeadUnit.VideoConfig) {
                 car?.stop()
                 car = CarDisplay(this@CarLinkService, config, services, ::log) { ctx ->
-                    MediaHub.start(this@CarLinkService)
+                    MediaHub.start(this@CarLinkService, ::log)
                     CarShell(ctx, ::log).also { shell = it }.root
                 }.also { it.start() }
             }
             override fun onAudioReady(sink: HeadUnit.Audio) {
-                if (sink.type == 3) app.glassdrive.audio.CarAudio.start(this@CarLinkService, services, sink, notification(), ::log)
+                if (sink.type == 3) {
+                    app.glassdrive.audio.CarAudio.start(this@CarLinkService, services, sink, notification(), ::log)
+                    MediaHub.start(this@CarLinkService, ::log)
+                    android.os.Handler(mainLooper).postDelayed({ runCatching { MediaHub.resumeAutoplay(this@CarLinkService) } }, 1200)
+                }
             }
             override fun onVideoFocus(focused: Boolean) { if (focused) car?.keyFrame() }
             override fun onTouch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>) {

@@ -17,7 +17,6 @@ object MediaHub {
     private var controller: MediaController? = null
     private var started = false
     val onChange = LinkedHashSet<(NowPlaying?) -> Unit>()
-
     var current: NowPlaying? = null
         private set
 
@@ -27,16 +26,14 @@ object MediaHub {
         override fun onSessionDestroyed() { controller = null; update() }
     }
 
-    /** Needs notification access (the session list is tied to [NotificationHub]). */
-    fun start(ctx: Context) {
+    fun start(ctx: Context, log: (String) -> Unit = {}) {
         if (started) return
         val msm = ctx.getSystemService(MediaSessionManager::class.java)
-        val comp = NotificationHub.component(ctx)
-        runCatching {
-            msm.addOnActiveSessionsChangedListener({ list -> pick(ctx, list.orEmpty()) }, comp, main)
-            pick(ctx, msm.getActiveSessions(comp))
+        try {
+            msm.addOnActiveSessionsChangedListener({ list -> pick(ctx, list.orEmpty()) }, null, main)
+            pick(ctx, msm.getActiveSessions(null))
             started = true
-        }
+        } catch (e: Exception) { log("MediaHub start failed: $e") }
     }
 
     private fun pick(ctx: Context, list: List<MediaController>) {
@@ -51,7 +48,7 @@ object MediaHub {
 
     private fun update(ctx: Context? = null) {
         if (ctx != null) appLabel = { pkg ->
-            runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
         }
         val c = controller
         val m = c?.metadata
@@ -66,8 +63,31 @@ object MediaHub {
     }
 
     fun playPause() { controller?.let { if (it.playbackState?.state == PlaybackState.STATE_PLAYING) it.transportControls.pause() else it.transportControls.play() } }
+    fun resume() {
+        val c = controller ?: return
+        if (c.playbackState?.state != PlaybackState.STATE_PLAYING) c.transportControls.play()
+    }
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
     fun playFromSearch(query: String) { controller?.transportControls?.playFromSearch(query, null) }
     val packageName get() = controller?.packageName
+
+    private var autoplayRetryCount = 0
+    fun resumeAutoplay(ctx: Context, log: (String) -> Unit = {}) {
+        val c = controller ?: return
+        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) return
+        main.postDelayed({
+            if (!started || controller != c) return@postDelayed
+            try {
+                c.transportControls.play()
+                autoplayRetryCount++
+                log("MediaHub resume attempt ${autoplayRetryCount}")
+                if (autoplayRetryCount < 8) {
+                    resumeAutoplay(ctx, log)
+                } else {
+                    log("MediaHub max retries; no session")
+                }
+            } catch (e: Exception) { log("MediaHub play failed: $e"); return@postDelayed }
+        }, 1500)
+    }
 }

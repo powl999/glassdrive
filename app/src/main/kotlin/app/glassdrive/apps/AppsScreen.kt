@@ -75,7 +75,7 @@ object AppsScreen {
 
     private fun grid(shell: CarShell, apps: List<App>, open: (App) -> Unit): View {
         val ctx = shell.ctx
-        val g = GridLayout(ctx).apply { columnCount = 5; setPadding(ctx.dp(20), ctx.dp(18), ctx.dp(20), ctx.dp(18)) }
+        val g = GridLayout(ctx).apply { columnCount = 5; setPadding(ctx.dp(20), ctx.dp(84), ctx.dp(20), ctx.dp(18)) }
         apps.forEach { a ->
             g.addView(Glass.vbox(ctx, Gravity.CENTER_HORIZONTAL).apply {
                 setPadding(ctx.dp(8), ctx.dp(14), ctx.dp(8), ctx.dp(10))
@@ -87,7 +87,13 @@ object AppsScreen {
                 background = null
             }, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply { width = 0 })
         }
-        return ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(g) }
+        return FrameLayout(ctx).apply {
+            addView(ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(g) }, FrameLayout.LayoutParams(-1, -1))
+            addView(Glass.icon(ctx, R.drawable.ic_prev, 24f, Glass.TEXT).apply {
+                contentDescription = "Zurück"
+                Glass.pressable(this, 24) { shell.show(CarShell.Screen.HOME) }
+            }, FrameLayout.LayoutParams(ctx.dp(56), ctx.dp(56), Gravity.TOP or Gravity.START).apply { setMargins(ctx.dp(16), ctx.dp(12), 0, 0) })
+        }
     }
 
     private fun roundIcon(ctx: Context, pkg: String, size: Int): View = Glass.appGlassIcon(ctx, pkg, size)
@@ -106,12 +112,7 @@ object AppsScreen {
         val phoneApp = { MapsView(ctx, shell.log, a.pkg) { refused(shell, a) } }
         val carLayout: () -> View = {
             when {
-                a.pkg == app.glassdrive.car.MapPane.BLITZER -> {
-                    val s = ctx.packageManager.queryIntentServices(Intent(CarAppView.ACTION).setPackage(a.pkg), 0).firstOrNull()?.serviceInfo
-                    if (s != null) CarAppView(ctx, CarAppHost(ctx, ComponentName(s.packageName, s.name), shell.log).also { shell.trackHost(it) }) {
-                        app.glassdrive.car.CameraScreen.view(shell)
-                    } else app.glassdrive.car.CameraScreen.view(shell)
-                }
+                a.pkg == app.glassdrive.car.MapPane.BLITZER -> app.glassdrive.car.CameraScreen.view(shell)
                 MapsHost.permitted -> phoneApp() // the real app in landscape (Spotify etc. refuse every host but Google's)
                 a.media != null -> SessionMediaView(shell, a.pkg, a.label) // without Shizuku: controls from its session
                 else -> refused(shell, a)
@@ -129,8 +130,14 @@ object AppsScreen {
                 show(launchContent())
             }
         }, Glass.lp(ctx.dp(48), ctx.dp(48)))
+        if (a.pkg == app.glassdrive.car.MapPane.BLITZER) {
+            header.addView(Glass.text(ctx, "Warner", 14f, Glass.TEXT).apply {
+                gravity = Gravity.CENTER
+                Glass.pressable(this, 18) { show(app.glassdrive.car.CameraScreen.view(shell)) }
+            }, Glass.lp(Glass.WRAP, ctx.dp(48)).apply { marginStart = ctx.dp(8) })
+        }
         header.addView(Glass.icon(ctx, R.drawable.ic_close, 22f, Glass.TEXT).apply {
-            Glass.pressable(this, 22) { shell.show(CarShell.Screen.HOME) }
+            Glass.pressable(this, 22) { back() }
         }, Glass.lp(ctx.dp(48), ctx.dp(48)).apply { marginStart = ctx.dp(8) })
         col.addView(header)
         col.addView(body, Glass.lp(Glass.MATCH, 0, 1f))

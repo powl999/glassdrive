@@ -41,6 +41,11 @@ class CarAppHost(private val ctx: Context, val component: ComponentName, private
         private set
     /** Called on the main thread when the app could not be hosted (e.g. GlassDrive not allowed). */
     var onFailed: ((String) -> Unit)? = null
+    /** Called once the app has a template and a surface, i.e. it really renders. */
+    var onReady: (() -> Unit)? = null
+    private var hasTemplate = false
+    private var hasSurfaceCallback = false
+    private fun ready() { if (hasTemplate && hasSurfaceCallback) main.post { onReady?.invoke() } }
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -48,7 +53,10 @@ class CarAppHost(private val ctx: Context, val component: ComponentName, private
             log("car app bound: ${component.flattenToShortString()}")
             start()
         }
-        override fun onServiceDisconnected(name: ComponentName) { connected = false; app = null; log("car app disconnected") }
+        override fun onServiceDisconnected(name: ComponentName) {
+            connected = false; app = null; log("car app disconnected")
+            main.post { onFailed?.invoke("disconnected") }
+        }
     }
 
     fun connect(): Boolean {
@@ -89,7 +97,10 @@ class CarAppHost(private val ctx: Context, val component: ComponentName, private
     }
 
     private fun fetchTemplate() {
-        appManager?.getTemplate(done("template") { t -> log("car app template: ${t?.javaClass?.simpleName} ${(t as? androidx.car.app.model.TemplateWrapper)?.template?.javaClass?.simpleName}") })
+        appManager?.getTemplate(done("template") { t ->
+            log("car app template: ${t?.javaClass?.simpleName} ${(t as? androidx.car.app.model.TemplateWrapper)?.template?.javaClass?.simpleName}")
+            hasTemplate = true; ready()
+        })
     }
 
     /** The car UI's view for the app got a surface (or a new size). */
@@ -126,6 +137,7 @@ class CarAppHost(private val ctx: Context, val component: ComponentName, private
         override fun setSurfaceCallback(callback: ISurfaceCallback?) {
             log("car app surface callback ${if (callback != null) "set" else "cleared"}")
             surfaceCallback = callback
+            if (callback != null) { hasSurfaceCallback = true; ready() }
             main.post { pushSurface() }
         }
         override fun sendLocation(location: Location?) {}

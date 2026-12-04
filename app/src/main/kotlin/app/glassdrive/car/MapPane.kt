@@ -90,14 +90,51 @@ class MapPane(private val shell: CarShell) : FrameLayout(shell.ctx) {
 
     private fun maps(): View = if (MapsHost.mapsInstalled(ctx) && MapsHost.available) MapsView(ctx, shell.log) { hint() } else hint()
 
-    /** Blitzer.de: prefer its CarAppService (no phone leak); fallback to built-in warner. */
+    /** Blitzer.de car app with auto-reconnect; CameraScreen only as manual fallback. */
+    private var blitzerAttempts = 0
+    private var blitzerBox: FrameLayout? = null
+
     private fun blitzer(): View {
-        val s = ctx.packageManager.queryIntentServices(Intent(CarAppView.ACTION).setPackage(BLITZER), 0).firstOrNull()?.serviceInfo
-        if (s != null) {
+        val box = FrameLayout(ctx).also { blitzerBox = it }
+        blitzerAttempts = 0
+        fun load() {
+            val b = blitzerBox ?: return
+            b.removeAllViews()
+            val status = Glass.text(ctx, "Blitzer verbindet...", 18f, Glass.TEXT_DIM).apply {
+                gravity = Gravity.CENTER
+                setPadding(ctx.dp(24), ctx.dp(24), ctx.dp(24), ctx.dp(24))
+            }
+            b.addView(status, LayoutParams(-1, -1, Gravity.CENTER))
+            val s = ctx.packageManager.queryIntentServices(Intent(CarAppView.ACTION).setPackage(BLITZER), 0).firstOrNull()?.serviceInfo
+            if (s == null) {
+                b.removeAllViews(); b.addView(CameraScreen.view(shell), LayoutParams(-1, -1)); return
+            }
+            host?.disconnect(); host = null
             val h = CarAppHost(ctx, ComponentName(s.packageName, s.name), shell.log).also { host = it }
-            return CarAppView(ctx, h) { CameraScreen.view(shell) }
+            h.onFailed = { reason ->
+                val n = ++blitzerAttempts
+                shell.log("blitzer failed: $reason (attempt $n)")
+                b.post {
+                    if (source != BLITZER || !b.isAttachedToWindow) return@post
+                    if (n <= 2) {
+                        b.postDelayed({ if (source == BLITZER && b.isAttachedToWindow) load() }, 2000)
+                    } else {
+                        shell.log("blitzer fallback: restoring Google Maps")
+                        select(MapsHost.MAPS)
+                    }
+                }
+            }
+            b.removeAllViews()
+            b.addView(CarAppView(ctx, h) {
+                Glass.vbox(ctx, Gravity.CENTER).apply {
+                    addView(Glass.text(ctx, "Blitzer neu verbinden...", 20f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER })
+                    addView(Glass.text(ctx, "Tippen für Neuversuch", 15f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(10), 0, 0) })
+                    setOnClickListener { blitzerAttempts = 0; load() }
+                }
+            }, LayoutParams(-1, -1))
         }
-        return CameraScreen.view(shell)
+        load()
+        return box
     }
 
     /** Shown while GlassDrive has no Shizuku permission yet. */
@@ -108,7 +145,7 @@ class MapPane(private val shell: CarShell) : FrameLayout(shell.ctx) {
         setOnClickListener { MapsHost.requestPermission() }
     }
 
-    fun dispose() { host?.disconnect(); host = null }
+    fun dispose() { host?.disconnect(); host = null; blitzerBox = null }
 
     companion object { const val BLITZER = "de.blitzer.plus" }
 }
