@@ -46,6 +46,10 @@ class MainActivity : Activity() {
                 addView(action("Shizuku erlauben") { app.glassdrive.maps.MapsHost.requestPermission() }, Glass.lp(0, Glass.WRAP, 1f).apply { marginEnd = dp(8) })
                 addView(action("Mitteilungszugriff") { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, Glass.lp(0, Glass.WRAP, 1f))
             }, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = dp(10) })
+            addView(Glass.hbox(this@MainActivity).apply {
+                addView(action("GlassDrive aktivieren", Glass.GREEN) { switchAndroidAuto(glassDrive = true) }, Glass.lp(0, Glass.WRAP, 1f).apply { marginEnd = dp(8) })
+                addView(action("Android Auto aktivieren", Glass.BLUE) { switchAndroidAuto(glassDrive = false) }, Glass.lp(0, Glass.WRAP, 1f))
+            }, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = dp(10) })
             addView(Glass.text(this@MainActivity, "Live-Log", 14f, Glass.TEXT_DIM).apply { setPadding(0, dp(18), 0, dp(8)) })
             addView(scroll, Glass.lp(Glass.MATCH, 0, 1f))
         }
@@ -63,6 +67,14 @@ class MainActivity : Activity() {
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
         ), 1)
+    }
+
+    private fun switchAndroidAuto(glassDrive: Boolean) {
+        val packages = listOf("app.glassdrive", "com.google.android.projection.gearhead")
+        val enabled = if (glassDrive) "app.glassdrive" else "com.google.android.projection.gearhead"
+        app.glassdrive.maps.MapsHost.shell(packages.joinToString(" && ") { "pm enable $it" })
+        app.glassdrive.maps.MapsHost.shell(packages.filter { it != enabled }.joinToString(" && ") { "pm disable-user --user 0 $it" })
+        logView.append("\\nAktiv: $enabled")
     }
 
     private fun action(label: String, tint: Int = Glass.TEXT, onClick: () -> Unit): View =
