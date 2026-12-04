@@ -99,6 +99,7 @@ class CarLinkService : Service() {
                     bt.connect()
                     log("RFCOMM connected: ${device.name} ${device.address}")
                     bt.use { bootstrap(WirelessBootstrap.Channel(it.inputStream, it.outputStream), it.inputStream, device.name ?: "") }
+                    delay = 2500L
                 } catch (e: Exception) {
                     if (running) log("${device.name}: ${e.message ?: e}")
                 } finally {

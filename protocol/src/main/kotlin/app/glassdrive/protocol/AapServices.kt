@@ -173,8 +173,10 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
                 maxUnacked = f.num(2).takeIf { it > 0 } ?: 4
                 val idx = f.firstOrNull { it.number == 3 }
                     ?.let { if (it.wireType == 0) it.varint.toInt() else it.bytes?.firstOrNull()?.toInt() } ?: 0
-                val cfg = v.configs.getOrNull(idx) ?: v.configs.firstOrNull() ?: HeadUnit.VideoConfig(0, 1, 30, 0, 0, 160)
-                log("video setup: status ${f.num(1)} maxUnacked $maxUnacked $cfg (${cfg.width}x${cfg.height})")
+                val requested = v.configs.getOrNull(idx) ?: v.configs.firstOrNull()
+                val cfg = v.configs.firstOrNull { it.width == 1280 && it.height == 720 } ?: requested
+                    ?: HeadUnit.VideoConfig(0, 1, 30, 0, 0, 160)
+                log("video setup: status ${f.num(1)} maxUnacked $maxUnacked requested=${requested?.width}x${requested?.height} selected=${cfg.width}x${cfg.height}")
                 videoSession++
                 s.send(Msg.START, Pb.Writer().uint(1, videoSession.toLong()).uint(2, cfg.index.toLong()).toByteArray(), channel = v.channel)
                 s.advance(AapSession.Stage.STREAMING)
