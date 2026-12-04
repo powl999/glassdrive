@@ -37,6 +37,7 @@ class CarDisplay(
 
     val width get() = config.width
     val height get() = config.height
+    private val displayDpi get() = if (width >= 1920) 240 else config.dpi
 
     fun start() {
         running = true
@@ -57,7 +58,7 @@ class CarDisplay(
         codec = c
         display = context.getSystemService(DisplayManager::class.java)
             .createVirtualDisplay(
-                "GlassDrive car", width, height, config.dpi, surface,
+                "GlassDrive car", width, height, displayDpi, surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
             )
@@ -70,7 +71,7 @@ class CarDisplay(
             main.post(tick)
         }
         thread(name = "car-encoder") { drain(c) }
-        log("car display ${width}x$height @${config.fps} dpi ${config.dpi}")
+        log("car display ${width}x$height @${config.fps} dpi $displayDpi")
     }
 
     /**
