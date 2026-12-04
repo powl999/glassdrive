@@ -109,7 +109,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val pending: java.util.ArrayDeque<AudioPacket> = java.util.ArrayDeque(),
     )
     private val audioStates = HashMap<Int, AudioState>()
-    private val maxPendingAudio = 100 // 2 seconds at the 20 ms capture cadence; absorb ACK jitter, not outages.
+    private val maxPendingAudio = 1 // Keep live audio current; queued PCM becomes audible lag.
     private var focusRequested = false
 
     private fun audio(sink: HeadUnit.Audio, type: Int, f: List<Pb.Field>, p: ByteArray) {
