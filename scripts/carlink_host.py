@@ -152,12 +152,13 @@ def main():
         if os.path.exists(cmd_file):
             for line in open(cmd_file).read().splitlines():
                 parts = line.split()
-                if len(parts) == 3 and parts[0] == "tap":
+                if len(parts) == 3 and parts[0] in {"tap", "down", "move", "up"}:
                     x, y = int(parts[1]) * 10000 // a.width, int(parts[2]) * 10000 // a.height
-                    for action in (TOUCH_DOWN, TOUCH_UP):
+                    actions = {"tap": (TOUCH_DOWN, TOUCH_UP), "down": (TOUCH_DOWN,), "move": (TOUCH_MOVE,), "up": (TOUCH_UP,)}[parts[0]]
+                    for action in actions:
                         d.send(T_TOUCH, struct.pack("<4I", action, x, y, 0))
-                        time.sleep(0.08)
-                    say(f"tap {parts[1]} {parts[2]}")
+                        if parts[0] == "tap": time.sleep(0.08)
+                    say(f"{parts[0]} {parts[1]} {parts[2]}")
             os.remove(cmd_file)
         try:
             mtype, p = d.recv()

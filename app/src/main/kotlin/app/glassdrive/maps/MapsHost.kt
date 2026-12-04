@@ -45,6 +45,7 @@ object MapsHost {
     /** A car view for [pkg] got a surface: show that app's display on it (create + launch once). */
     fun attach(ctx: Context, pkg: String, surface: Surface, w: Int, h: Int, dpi: Int, log: (String) -> Unit): Boolean {
         this.log = log
+        log("Shizuku: available=$available permitted=$permitted uid=${runCatching { Shizuku.getUid() }.getOrDefault(-1)}")
         if (!permitted) return false
         val d = displays[pkg]
         if (d == null) {
@@ -68,8 +69,8 @@ object MapsHost {
     fun launch(ctx: Context, pkg: String, dest: String?) {
         val id = displays[pkg]?.display?.displayId ?: return
         val target = targetFor(ctx, pkg, dest) ?: return
-        // NEW_TASK keeps launch on the target virtual display.
-        shell("am start --display $id -f 0x10000000 $target")
+        // CLEAR_TASK recreates stale tasks that remain paused after the phone screen/dream changes.
+        shell("am force-stop $pkg; am start --display $id -f 0x10008000 $target")
     }
 
     fun relaunch(ctx: Context, pkg: String) {

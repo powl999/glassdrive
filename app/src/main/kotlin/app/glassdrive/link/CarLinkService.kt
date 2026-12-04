@@ -229,7 +229,8 @@ class CarLinkService : Service() {
             session.run()
         } finally {
             car?.stop()
-            app.glassdrive.audio.CarAudio.stop() // also gives the phone its volume back
+            app.glassdrive.audio.CarAudio.release() // stops capture, restores phone volume, releases projection
+            app.glassdrive.maps.MapsHost.release()
             android.os.Handler(mainLooper).post { shell?.dispose(); shell = null }
             if (System.currentTimeMillis() - sessionStart > 60_000 && session.stage == AapSession.Stage.STREAMING) lastGoodSession = System.currentTimeMillis()
             log("AAP ended at stage ${session.stage}")

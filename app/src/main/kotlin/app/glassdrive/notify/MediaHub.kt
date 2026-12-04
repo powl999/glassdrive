@@ -23,6 +23,7 @@ object MediaHub {
 
     private val main = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
+    private var lastPackage: String? = null
     private var started = false
     val onChange = LinkedHashSet<(NowPlaying?) -> Unit>()
     var current: NowPlaying? = null
@@ -49,7 +50,10 @@ object MediaHub {
         val best = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
         if (best?.sessionToken == controller?.sessionToken) { update(); return }
         controller?.unregisterCallback(callback)
-        controller = best?.also { it.registerCallback(callback, main) }
+        controller = best?.also {
+            lastPackage = it.packageName
+            it.registerCallback(callback, main)
+        }
         update(ctx)
     }
 
@@ -96,10 +100,30 @@ object MediaHub {
 
     private var autoplayRetryCount = 0
     private var autoplayRunning = false
+    private var autoplayLaunched = false
+
+    private fun launchPreferred(ctx: Context, log: (String) -> Unit) {
+        val pkg = lastPackage ?: listOf("in.melo", "com.spotify.music", "com.google.android.apps.youtube.music")
+            .firstOrNull { runCatching { ctx.packageManager.getLaunchIntentForPackage(it) }.getOrNull() != null }
+            ?: return
+        lastPackage = pkg
+        val intent = android.content.Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .setPackage(pkg)
+            .putExtra(android.app.SearchManager.QUERY, "")
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(intent) }
+            .onFailure {
+                log("MediaHub start $pkg failed: $it")
+                runCatching { ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+    }
+
     fun resumeAutoplay(ctx: Context, log: (String) -> Unit = {}) {
         if (autoplayRunning) return
         autoplayRunning = true
         autoplayRetryCount = 0
+        autoplayLaunched = false
         fun attempt() {
             if (!started) { autoplayRunning = false; return }
             val c = controller
@@ -109,6 +133,10 @@ object MediaHub {
                 autoplayRunning = false
                 log("MediaHub max retries; no session")
                 return
+            }
+            if (c == null && !autoplayLaunched) {
+                autoplayLaunched = true
+                launchPreferred(ctx, log)
             }
             runCatching { c?.transportControls?.play() }
                 .onFailure { log("MediaHub play failed: $it") }
