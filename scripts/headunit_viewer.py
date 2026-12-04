@@ -40,6 +40,7 @@ def main():
                 stop.wait(0.2)
                 continue
             with audio.open("rb") as stream:
+                stream.seek(0, 2)
                 ff = subprocess.Popen(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "48000", "-c", "2", "-"], stdin=subprocess.PIPE)
                 try:
                     while not stop.is_set():
