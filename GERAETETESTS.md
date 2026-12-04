@@ -93,6 +93,29 @@ Gerätetests für GlassDrive auf `00166152J000746` (Carlinkit Dongle)
 
 ---
 
+## 11. Verifizierter Lauf 2026-12-04
+**Gerät:** `00166152J000746`, Nothing Phone (3a) Pro, Android 17 / SDK 37.
+**APK/Commit:** Debug-APK installiert, Commit `04cc690`.
+
+### Ausgeführt
+- `./gradlew :app:testDebugUnitTest :protocol:test` — grün.
+- `./gradlew :app:assembleDebug` — grün.
+- APK per `adb install -r` installiert — erfolgreich.
+- GlassDrive gestartet, Maps-Virtual-Display erzeugt: Display 24, 702x696, `FLAG_PRESENTATION|FLAG_OWN_CONTENT_ONLY`, Task Maps vorhanden.
+- Bildschirm aus/ein geprüft: physisches Display `Dozing`/`ON`; Virtual Display bei Aus `state OFF`, nach Ein `state ON`; Maps-Prozess/Task blieb vorhanden.
+- Keine `Permission Denial`-Meldung im gesicherten Log.
+- Recovery-Code gegen fehlenden Task begrenzt: maximal ein Relaunch, danach Log `app recovery stopped`.
+- Host einmal neu gestartet; Verbindung initialisiert, danach Testlauf ohne nutzbare Video-/Audio-Daten wegen Dongle-Verbindungsabbruch.
+
+### Nicht getestet / offen
+- Maps, Spotify, Melo, Blitzer: keine vollständige echte Headunit-Anzeige-/Touch-Abnahme.
+- Back-/Launcher-Rückkehr, Detailansicht, Artwork, Progress-Bewegung, Play/Pause/Next/Previous: nicht getestet.
+- Bildschirm-aus nach 30 Sekunden, 2 Minuten, 5 Minuten: nicht vollständig getestet; nur kurzer State-Nachweis.
+- Audio-Messung mindestens 10 Minuten, ACK-Jitter, Aussetzer, Telefonlautstärke-Restore, Disconnect/Reconnect: nicht erfüllt. Host verlor die Verbindung; `.scratch/carlink/audio.pcm` und `video.h264` blieben leer.
+- Melo-Patch-Branch nicht verändert; installierte Melo-Version nicht als Headunit-App bestätigt.
+
+**Technische Grenze:** Android 17 meldet das GlassDrive-Virtual-Display bei Bildschirm aus als `state OFF`. Ohne privilegierte Systemrechte/`ADD_TRUSTED_DISPLAY` kein belastbarer Zwang zu dauerhaftem Bildbetrieb. Keine privaten Display-Flags ergänzt.
+
 ## Notes
 - Dongle-Hang: Nach jedem APK-Install Dongle host neu starten (carlink_host.py).
 - Signature-Mismatch: Debug-Build kann über vorhandene release-signed Melo nicht überschreiben; daher branch + manual rebuild mit User-Key oder temporäre test package mit späterer Deinstall.
