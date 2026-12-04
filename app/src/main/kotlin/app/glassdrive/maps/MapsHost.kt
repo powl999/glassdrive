@@ -30,6 +30,7 @@ object MapsHost {
     private val displays = HashMap<String, VirtualDisplay>()
     private val started = HashSet<String>()
     private val detached = HashSet<String>()
+    private val recoveryAttempts = HashMap<String, Int>()
     private val directActivities = mapOf(
         "com.whatsapp" to "com.whatsapp/.home.ui.HomeActivity",
         MAPS to "$MAPS/com.google.android.maps.MapsActivity",
@@ -98,9 +99,13 @@ object MapsHost {
 
     fun ensureRunning(ctx: Context, pkg: String) {
         val id = displays[pkg]?.display?.displayId ?: return
-        // If the app was closed or crashed on its display, bring it back without disturbing live tasks.
+        // Screen-off can make a virtual display OFF without removing its task. Recover once, then stop.
         shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{ok=1} END{exit !ok}' && echo alive || echo down") { out ->
-            if (out.trim() == "down") launchLocal(ctx, pkg)
+            if (out.trim() != "down") { recoveryAttempts[pkg] = 0; return@shell }
+            val attempt = (recoveryAttempts[pkg] ?: 0) + 1
+            recoveryAttempts[pkg] = attempt
+            log("app recovery: pkg=$pkg display=$id task=missing attempt=$attempt")
+            if (attempt <= 1) launchLocal(ctx, pkg) else log("app recovery stopped: pkg=$pkg display=$id reason=bounded")
         }
     }
 
@@ -112,7 +117,7 @@ object MapsHost {
 
     fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
 
-    fun release() { displays.values.forEach { it.release() }; displays.clear(); started.clear() }
+    fun release() { displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear() }
 
     /** Runs a shell command with Shizuku's shell rights (newProcess is hidden in API 13, still there). */
     fun shell(cmd: String, onDone: (String) -> Unit = {}) = thread(name = "app-shell") {
