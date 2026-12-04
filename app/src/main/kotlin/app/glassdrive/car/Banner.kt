@@ -40,7 +40,10 @@ class Banner(private val shell: CarShell) {
         title.text = if (it.isMessage) it.title else "${it.app} · ${it.title}"
         body.text = it.text
         actions.removeAllViews()
-        if (it.isMessage) {
+        if (it.isCall) {
+            actions.addView(button("Annehmen") { runCatching { it.answer?.actionIntent?.send() }; dismiss() })
+            actions.addView(button("Ablehnen") { runCatching { it.decline?.actionIntent?.send() }; dismiss() })
+        } else if (it.isMessage) {
             actions.addView(button("Vorlesen") { Speech.say(ctx, "${it.title} schreibt: ${it.text}") })
             if (it.canReply) actions.addView(button("Antworten") { dismiss(); InboxScreens.selected = it.key; shell.show(CarShell.Screen.MESSAGES) })
         }

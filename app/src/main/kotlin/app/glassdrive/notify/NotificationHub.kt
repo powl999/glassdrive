@@ -31,6 +31,9 @@ class NotificationHub : NotificationListenerService() {
         val reply: Notification.Action?,
         val markRead: Notification.Action?,
         val contentIntent: PendingIntent?,
+        val isCall: Boolean = false,
+        val answer: Notification.Action? = null,
+        val decline: Notification.Action? = null,
     ) {
         val canReply get() = reply?.remoteInputs?.isNotEmpty() == true
     }
@@ -55,17 +58,24 @@ class NotificationHub : NotificationListenerService() {
         if (sbn.packageName == packageName || n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val e = n.extras
-        val title = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE) ?: return
+        val isCall = n.category == Notification.CATEGORY_CALL
+        val title = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE)
+            ?: if (isCall) "Anruf" else return
         val messages = Notification.MessagingStyle.Message.getMessagesFromBundleArray(e.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Parcelable::class.java))
         val lines = messages.takeLast(6).map { m -> listOfNotNull(m.senderPerson?.name, m.text).joinToString(": ") }
         val text = messages.lastOrNull()?.text ?: e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT) ?: ""
         val actions = n.actions.orEmpty()
         val reply = actions.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
         val read = actions.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ }
-        val isMessage = n.category == Notification.CATEGORY_MESSAGE || messages.isNotEmpty() || reply != null
+        val isMessage = !isCall && (n.category == Notification.CATEGORY_MESSAGE || messages.isNotEmpty() || reply != null)
         val app = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrDefault(sbn.packageName)
+        val answer = actions.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_CALL }
+        val decline = actions.firstOrNull { a ->
+            a.title?.toString()?.contains(Regex("ablehn|reject|declin|dismiss", RegexOption.IGNORE_CASE)) == true
+        }
         val item = Item(sbn.key, sbn.packageName, app, title.toString(), text.toString(), sbn.postTime, isMessage,
-            lines.ifEmpty { listOf(text.toString()) }, reply, read, n.contentIntent)
+            lines.ifEmpty { listOf(text.toString()) }, reply, read, n.contentIntent, isCall, answer, decline)
+        if (isCall) main.post { onNew.forEach { it(item) } }
         synchronized(items) {
             items.removeAll { it.key == item.key }
             items.add(0, item)
