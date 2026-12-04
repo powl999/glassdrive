@@ -16,6 +16,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import app.glassdrive.car.CarDisplay
 import app.glassdrive.car.CarShell
@@ -35,10 +36,12 @@ import kotlin.concurrent.thread
  * joins its Wi-Fi, opens the TCP connection and runs the AAP handshake as far as it goes.
  * Google's Android Auto must be disabled, otherwise it owns the RFCOMM service.
  */
+@Suppress("DEPRECATION")
 class CarLinkService : Service() {
 
     private var serverSocket: BluetoothServerSocket? = null
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     @Volatile private var running = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -47,6 +50,11 @@ class CarLinkService : Service() {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (!running) {
+            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "GlassDrive:car-link",
+            ).apply { acquire() }
+
             running = true
             logFile = java.io.File(filesDir, "glassdrive.log").also { if (it.length() > 2_000_000) it.delete() }
             app.glassdrive.audio.CarAudio.restorePhone(this) // after a crash mid-drive
@@ -60,6 +68,8 @@ class CarLinkService : Service() {
         running = false
         runCatching { serverSocket?.close() }
         releaseWifi()
+        wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
+        wakeLock = null
         log("service stopped")
         super.onDestroy()
     }

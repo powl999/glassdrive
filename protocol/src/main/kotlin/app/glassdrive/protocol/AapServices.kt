@@ -100,8 +100,16 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
     }
 
     /** Per audio sink: ack window and whether the stream was started. */
-    private class AudioState(var unacked: Int = 0, var max: Int = 4, var started: Boolean = false, var sent: Long = 0)
+    private data class AudioPacket(val timestampUs: Long, val pcm: ByteArray)
+    private class AudioState(
+        var unacked: Int = 0,
+        var max: Int = 4,
+        var started: Boolean = false,
+        var sent: Long = 0,
+        val pending: java.util.ArrayDeque<AudioPacket> = java.util.ArrayDeque(),
+    )
     private val audioStates = HashMap<Int, AudioState>()
+    private val maxPendingAudio = 100 // 2 seconds at the 20 ms capture cadence; absorb ACK jitter, not outages.
     private var focusRequested = false
 
     private fun audio(sink: HeadUnit.Audio, type: Int, f: List<Pb.Field>, p: ByteArray) {
@@ -115,7 +123,17 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
                 if (!focusRequested) { focusRequested = true; s.send(AapSession.Ctrl.AUDIO_FOCUS_REQUEST, Pb.Writer().uint(1, 1).toByteArray()) }
                 listener.onAudioReady(sink)
             }
-            Msg.ACK -> synchronized(audioStates) { st.unacked = (st.unacked - f.num(2).coerceAtLeast(1)).coerceAtLeast(0) }
+            Msg.ACK -> {
+                val ready = ArrayList<AudioPacket>()
+                synchronized(audioStates) {
+                    st.unacked = (st.unacked - f.num(2).coerceAtLeast(1)).coerceAtLeast(0)
+                    while (st.pending.isNotEmpty() && st.unacked < st.max) {
+                        ready += st.pending.removeFirst()
+                        st.unacked++
+                    }
+                }
+                ready.forEach { sendAudioPacket(sink.channel, st, it) }
+            }
             else -> log("audio ch${sink.channel} type 0x${type.toString(16)}: ${Pb.dump(p).trim()}")
         }
     }
@@ -126,16 +144,27 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
      */
     fun sendAudio(channel: Int, timestampUs: Long, pcm: ByteArray): Boolean {
         val st = synchronized(audioStates) { audioStates[channel] } ?: return false
+        val packet = AudioPacket(timestampUs, pcm)
         synchronized(audioStates) {
-            if (!st.started || st.unacked >= st.max) return false
-            st.unacked++; st.sent++
+            if (!st.started) return false
+            if (st.unacked >= st.max) {
+                if (st.pending.size >= maxPendingAudio) st.pending.removeFirst()
+                st.pending.addLast(packet)
+                return true
+            }
+            st.unacked++
         }
-        val p = ByteArray(8 + pcm.size)
-        for (i in 0 until 8) p[i] = (timestampUs ushr (56 - 8 * i)).toByte()
-        pcm.copyInto(p, 8)
-        s.send(Msg.DATA_WITH_TIMESTAMP, p, channel = channel)
-        if (st.sent == 1L || st.sent % 1000 == 0L) log("audio ch$channel chunks sent: ${st.sent}")
+        sendAudioPacket(channel, st, packet)
         return true
+    }
+
+    private fun sendAudioPacket(channel: Int, st: AudioState, packet: AudioPacket) {
+        val p = ByteArray(8 + packet.pcm.size)
+        for (i in 0 until 8) p[i] = (packet.timestampUs ushr (56 - 8 * i)).toByte()
+        packet.pcm.copyInto(p, 8)
+        s.send(Msg.DATA_WITH_TIMESTAMP, p, channel = channel)
+        st.sent++
+        if (st.sent == 1L || st.sent % 1000 == 0L) log("audio ch$channel chunks sent: ${st.sent}")
     }
 
     private fun video(v: HeadUnit.Video, type: Int, f: List<Pb.Field>, p: ByteArray) {

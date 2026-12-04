@@ -56,9 +56,14 @@ class CarDisplay(
         c.start()
         codec = c
         display = context.getSystemService(DisplayManager::class.java)
-            .createVirtualDisplay("GlassDrive car", width, height, config.dpi, surface, 0)
+            .createVirtualDisplay(
+                "GlassDrive car", width, height, config.dpi, surface,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
+            )
         main.post {
             val p = Presentation(context, display!!.display)
+            p.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             p.setContentView(content(p.context))
             p.show()
             presentation = p

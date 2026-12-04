@@ -63,6 +63,7 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
         removeCallbacks(watchdog)
         host.onReady = null
         host.onFailed = null
+        host.disconnect()
         super.onDetachedFromWindow()
     }
 

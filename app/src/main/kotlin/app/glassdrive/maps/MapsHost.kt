@@ -49,7 +49,9 @@ object MapsHost {
         val d = displays[pkg]
         if (d == null) {
             val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
             displays[pkg] = vd
             setLocalIme(vd.display.displayId)
             log("app display ${vd.display.displayId} for $pkg ${w}x$h")

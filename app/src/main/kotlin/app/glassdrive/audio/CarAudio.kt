@@ -41,9 +41,13 @@ object CarAudio {
             capture(service, services, sink)
         }
         if (projection != null) { go(); return }
-        if (!MapsHost.permitted) { log("car audio: needs Shizuku for the capture permission"); return }
         pending = go
-        MapsHost.shell("appops set ${service.packageName} PROJECT_MEDIA allow && am start -n ${service.packageName}/app.glassdrive.audio.ProjectionActivity")
+        if (MapsHost.permitted) {
+            MapsHost.shell("appops set ${service.packageName} PROJECT_MEDIA allow && am start -n ${service.packageName}/app.glassdrive.audio.ProjectionActivity")
+        } else {
+            log("car audio: requesting media-capture consent without Shizuku")
+            service.startActivity(Intent(service, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     internal fun granted(activity: Activity, code: Int, data: Intent?) {

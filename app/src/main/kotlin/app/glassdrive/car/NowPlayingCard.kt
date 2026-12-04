@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import app.glassdrive.apps.AppsScreen
 import app.glassdrive.car.Glass.dp
@@ -35,8 +36,13 @@ object NowPlayingCard {
         val app = Glass.text(ctx, "", 13f, Glass.TEXT_DIM, bold = true)
         val title = Glass.text(ctx, "", 24f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         val artist = Glass.text(ctx, "", 17f, Glass.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val progress = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; progress = 0; isIndeterminate = false
+            progressTintList = android.content.res.ColorStateList.valueOf(Glass.PINK)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
+        }
         val play = Glass.icon(ctx, R.drawable.ic_play, 38f, Glass.TEXT).apply { Glass.pressable(this, 48, strong = true) { MediaHub.playPause() } }
-        val parts = Parts(art, title, artist, play, app)
+        val parts = Parts(art, title, artist, play, app, progress)
 
         val fg = Glass.vbox(ctx, Gravity.CENTER_HORIZONTAL).apply {
             setPadding(ctx.dp(20), ctx.dp(20), ctx.dp(20), ctx.dp(24))
@@ -44,6 +50,7 @@ object NowPlayingCard {
             addView(app.apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(14), 0, 0) })
             addView(title.apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
             addView(artist.apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
+            addView(progress, Glass.lp(Glass.MATCH, ctx.dp(6)).apply { topMargin = ctx.dp(14) })
             addView(View(ctx), Glass.lp(1, 0, 1f))
             addView(Glass.hbox(ctx, Gravity.CENTER).apply {
                 addView(Glass.icon(ctx, R.drawable.ic_prev, 30f, Glass.TEXT).apply { Glass.pressable(this, 38) { MediaHub.previous() } }, Glass.lp(ctx.dp(76), ctx.dp(76)))
@@ -75,7 +82,7 @@ object NowPlayingCard {
         return root
     }
 
-    private class Parts(val art: ImageView, val title: TextView, val artist: TextView, val play: Glass.Icon, val app: TextView?)
+    private class Parts(val art: ImageView, val title: TextView, val artist: TextView, val play: Glass.Icon, val app: TextView?, val progress: ProgressBar? = null)
 
     fun mini(shell: CarShell): View = build(shell, full = false)
     fun full(shell: CarShell): View = build(shell, full = true)
@@ -138,6 +145,9 @@ object NowPlayingCard {
         p.artist.text = np?.artist ?: "Musik antippen zum Starten"
         p.play.set(if (np?.playing == true) R.drawable.ic_pause else R.drawable.ic_play)
         p.app?.text = np?.app ?: ""
+        val duration = np?.durationMs ?: 0
+        p.progress?.progress = if (duration > 0) ((np?.positionMs ?: 0) * 1000 / duration).toInt().coerceIn(0, 1000) else 0
+        p.progress?.visibility = if (duration > 0) View.VISIBLE else View.INVISIBLE
         if (np?.art != null) p.art.setImageBitmap(np.art) else { p.art.setImageDrawable(null) }
     }
 }

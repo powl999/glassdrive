@@ -11,7 +11,15 @@ import android.os.Looper
 
 /** Follows the phone's active media session (Melo, Spotify, ...) for the car's now-playing card. */
 object MediaHub {
-    data class NowPlaying(val app: String, val title: String, val artist: String, val art: Bitmap?, val playing: Boolean)
+    data class NowPlaying(
+        val app: String,
+        val title: String,
+        val artist: String,
+        val art: Bitmap?,
+        val playing: Boolean,
+        val positionMs: Long = 0,
+        val durationMs: Long = 0,
+    )
 
     private val main = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
@@ -30,8 +38,9 @@ object MediaHub {
         if (started) return
         val msm = ctx.getSystemService(MediaSessionManager::class.java)
         try {
-            msm.addOnActiveSessionsChangedListener({ list -> pick(ctx, list.orEmpty()) }, null, main)
-            pick(ctx, msm.getActiveSessions(null))
+            val comp = NotificationHub.component(ctx)
+            msm.addOnActiveSessionsChangedListener({ list -> pick(ctx, list.orEmpty()) }, comp, main)
+            pick(ctx, msm.getActiveSessions(comp))
             started = true
         } catch (e: Exception) { log("MediaHub start failed: $e") }
     }
@@ -46,6 +55,15 @@ object MediaHub {
 
     private var appLabel: (String) -> String = { it }
 
+    private val positionTicker = object : Runnable {
+        override fun run() {
+            if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                update()
+                main.postDelayed(this, 1000)
+            }
+        }
+    }
+
     private fun update(ctx: Context? = null) {
         if (ctx != null) appLabel = { pkg ->
             try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
@@ -58,8 +76,12 @@ object MediaHub {
             m.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: "",
             m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART),
             c.playbackState?.state == PlaybackState.STATE_PLAYING,
+            c.playbackState?.position?.coerceAtLeast(0) ?: 0,
+            m.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0),
         )
         main.post { onChange.forEach { it(current) } }
+        main.removeCallbacks(positionTicker)
+        if (current?.playing == true) main.postDelayed(positionTicker, 1000)
     }
 
     fun playPause() { controller?.let { if (it.playbackState?.state == PlaybackState.STATE_PLAYING) it.transportControls.pause() else it.transportControls.play() } }
@@ -73,21 +95,26 @@ object MediaHub {
     val packageName get() = controller?.packageName
 
     private var autoplayRetryCount = 0
+    private var autoplayRunning = false
     fun resumeAutoplay(ctx: Context, log: (String) -> Unit = {}) {
-        val c = controller ?: return
-        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) return
-        main.postDelayed({
-            if (!started || controller != c) return@postDelayed
-            try {
-                c.transportControls.play()
-                autoplayRetryCount++
-                log("MediaHub resume attempt ${autoplayRetryCount}")
-                if (autoplayRetryCount < 8) {
-                    resumeAutoplay(ctx, log)
-                } else {
-                    log("MediaHub max retries; no session")
-                }
-            } catch (e: Exception) { log("MediaHub play failed: $e"); return@postDelayed }
-        }, 1500)
+        if (autoplayRunning) return
+        autoplayRunning = true
+        autoplayRetryCount = 0
+        fun attempt() {
+            if (!started) { autoplayRunning = false; return }
+            val c = controller
+            if (c?.playbackState?.state == PlaybackState.STATE_PLAYING) { autoplayRunning = false; return }
+            autoplayRetryCount++
+            if (autoplayRetryCount > 8) {
+                autoplayRunning = false
+                log("MediaHub max retries; no session")
+                return
+            }
+            runCatching { c?.transportControls?.play() }
+                .onFailure { log("MediaHub play failed: $it") }
+            log("MediaHub resume attempt $autoplayRetryCount${if (c == null) " (waiting for session)" else ""}")
+            main.postDelayed(::attempt, 1500)
+        }
+        main.postDelayed(::attempt, 1500)
     }
 }

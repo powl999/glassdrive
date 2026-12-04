@@ -27,6 +27,7 @@ class PreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         MediaHub.start(this)
         // the car display runs at 160 dpi (1 dp = 1 px); render the preview the same way
