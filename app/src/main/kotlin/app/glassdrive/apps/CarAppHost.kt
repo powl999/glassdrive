@@ -140,7 +140,7 @@ class CarAppHost(private val ctx: Context, val component: ComponentName, private
             CarContext.APP_SERVICE -> appHost.asBinder()
             else -> { log("car app asked for host '$type' (not provided)"); null }
         }
-        override fun finish() { log("car app finished"); main.post { disconnect() } }
+        override fun finish() { log("car app finished"); main.post { disconnect(); onFailed?.invoke("finished") } }
     }
 
     /** IOnDoneCallback that unwraps the Bundleable and continues on the main thread. */

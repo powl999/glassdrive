@@ -33,8 +33,14 @@ object AppsScreen {
 
     private const val AA_META = "com.google.android.gms.car.application"
     private val skip = setOf("com.google.android.projection.gearhead", "com.google.android.googlequicksearchbox", "app.glassdrive")
-    /** Package to open when the screen is shown (tests / "zurück zur App"). */
+    /** Package to open when the screen is shown (tests / "zurück zur App" / player tap). */
     var selected: String? = null
+    private var returnHome = false
+
+    fun openCurrent(shell: CarShell, pkg: String?) {
+        if (pkg != null) { selected = pkg; returnHome = true }
+        shell.show(CarShell.Screen.MUSIC)
+    }
 
     fun discover(ctx: Context): List<App> {
         val pm = ctx.packageManager
@@ -44,10 +50,12 @@ object AppsScreen {
         val car = pm.queryIntentServices(Intent(CarAppView.ACTION), 0).map { it.serviceInfo }
             .filter { it.packageName !in skip }.groupBy { it.packageName }
             .mapValues { (pkg, list) ->
-                val s = list.firstOrNull { pkg.startsWith("in.melo") && it.name.endsWith("MeloFullCarAppService") } ?: list.first()
+                val s = list.sortedByDescending { it.packageName == "in.melo.glassdrivetest" }
+                    .firstOrNull { pkg.startsWith("in.melo") && it.name.endsWith("MeloFullCarAppService") }
+                    ?: list.sortedByDescending { it.packageName == "in.melo.glassdrivetest" }.first()
                 ComponentName(s.packageName, s.name)
             }
-        return (media.keys + car.keys).distinct().map { pkg ->
+        return (media.keys + car.keys + app.glassdrive.car.SettingsScreen.extraApps(ctx)).distinct().map { pkg ->
             App(pkg, runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg), media[pkg], car[pkg])
         }.sortedWith(compareBy({ !it.pkg.startsWith("in.melo") }, { it.media == null }, { it.label.lowercase() }))
     }
@@ -56,10 +64,12 @@ object AppsScreen {
         val ctx = shell.ctx
         val root = FrameLayout(ctx)
         val apps = discover(ctx)
-        fun showGrid() { root.removeAllViews(); root.addView(grid(shell, apps) { a -> root.removeAllViews(); root.addView(page(shell, a, ::showGrid)) }) }
+        fun showGrid() { returnHome = false; root.removeAllViews(); root.addView(grid(shell, apps) { a -> root.removeAllViews(); root.addView(page(shell, a, ::showGrid)) }) }
         val pre = apps.firstOrNull { it.pkg == selected }
+        val goHome = returnHome
         selected = null
-        if (pre != null) root.addView(page(shell, pre, ::showGrid)) else showGrid()
+        returnHome = false
+        if (pre != null) root.addView(page(shell, pre) { if (goHome) shell.show(CarShell.Screen.HOME) else showGrid() }) else showGrid()
         return root
     }
 
@@ -80,17 +90,12 @@ object AppsScreen {
         return ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(g) }
     }
 
-    private fun roundIcon(ctx: Context, pkg: String, size: Int) = ImageView(ctx).apply {
-        setImageDrawable(runCatching { ctx.packageManager.getApplicationIcon(pkg) }.getOrNull())
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        clipToOutline = true
-        outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setOval(0, 0, v.width, v.height) }
-        elevation = ctx.dp(6).toFloat()
-    }
+    private fun roundIcon(ctx: Context, pkg: String, size: Int): View = Glass.appGlassIcon(ctx, pkg, size)
 
-    /** One app over the content area: header (back, icon, name, Auto/App switch) and its car layout. */
+    /** One app over the content area: header (back, icon, name, restart) and its car layout. */
     private fun page(shell: CarShell, a: App, back: () -> Unit): View {
         val ctx = shell.ctx
+        if (a.pkg == MapsHost.MAPS) shell.map.avoid(a.pkg)
         val body = FrameLayout(ctx)
         val col = Glass.vbox(ctx)
         val header = Glass.hbox(ctx).apply { setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(4)) }
@@ -101,17 +106,35 @@ object AppsScreen {
         val phoneApp = { MapsView(ctx, shell.log, a.pkg) { refused(shell, a) } }
         val carLayout: () -> View = {
             when {
+                a.pkg == app.glassdrive.car.MapPane.BLITZER -> {
+                    val s = ctx.packageManager.queryIntentServices(Intent(CarAppView.ACTION).setPackage(a.pkg), 0).firstOrNull()?.serviceInfo
+                    if (s != null) CarAppView(ctx, CarAppHost(ctx, ComponentName(s.packageName, s.name), shell.log).also { shell.trackHost(it) }) {
+                        app.glassdrive.car.CameraScreen.view(shell)
+                    } else app.glassdrive.car.CameraScreen.view(shell)
+                }
                 MapsHost.permitted -> phoneApp() // the real app in landscape (Spotify etc. refuse every host but Google's)
                 a.media != null -> SessionMediaView(shell, a.pkg, a.label) // without Shizuku: controls from its session
                 else -> refused(shell, a)
             }
         }
+        fun launchContent(): View = if (a.car != null && a.pkg != app.glassdrive.car.MapPane.BLITZER) {
+            CarAppView(ctx, CarAppHost(ctx, a.car, shell.log).also { shell.trackHost(it) }) {
+                if (a.pkg.startsWith("in.melo") && !MapsHost.permitted) NowPlayingCard.full(shell) else carLayout()
+            }
+        } else carLayout()
+        header.addView(Glass.text(ctx, "↻", 20f, Glass.TEXT).apply {
+            gravity = Gravity.CENTER
+            Glass.pressable(this, 22) {
+                if (MapsHost.permitted && a.pkg != app.glassdrive.car.MapPane.BLITZER) MapsHost.relaunch(ctx, a.pkg)
+                show(launchContent())
+            }
+        }, Glass.lp(ctx.dp(48), ctx.dp(48)))
+        header.addView(Glass.icon(ctx, R.drawable.ic_close, 22f, Glass.TEXT).apply {
+            Glass.pressable(this, 22) { shell.show(CarShell.Screen.HOME) }
+        }, Glass.lp(ctx.dp(48), ctx.dp(48)).apply { marginStart = ctx.dp(8) })
         col.addView(header)
         col.addView(body, Glass.lp(Glass.MATCH, 0, 1f))
-        // own car layout first; apps that refuse GlassDrive fall back to the next best
-        show(if (a.car != null) CarAppView(ctx, CarAppHost(ctx, a.car, shell.log).also { shell.trackHost(it) }) {
-            if (a.pkg.startsWith("in.melo")) NowPlayingCard.full(shell) else carLayout()
-        } else carLayout())
+        show(launchContent())
         return col
     }
 

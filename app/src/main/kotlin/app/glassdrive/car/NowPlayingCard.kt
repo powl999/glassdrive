@@ -7,11 +7,73 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.TextView
+import app.glassdrive.apps.AppsScreen
 import app.glassdrive.car.Glass.dp
 import app.glassdrive.notify.MediaHub
 
-/** Now-playing views (mini card for home/split, full screen for "Musik"), following [MediaHub]. */
+/** Now-playing views (mini card for home/split, full screen for "Musik", dashboard big media), following [MediaHub]. */
 object NowPlayingCard {
+    fun dashboard(shell: CarShell): View {
+        val ctx = shell.ctx
+        val artSize = ctx.dp(250)
+        val bgArt = ImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.55f
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                setRenderEffect(android.graphics.RenderEffect.createBlurEffect(48f, 48f, android.graphics.Shader.TileMode.CLAMP))
+            }
+        }
+        val art = ImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = Glass.panel(ctx, 24, tint = Glass.PINK)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, ctx.dp(24).toFloat())
+            }
+            elevation = ctx.dp(10).toFloat()
+        }
+        val app = Glass.text(ctx, "", 13f, Glass.TEXT_DIM, bold = true)
+        val title = Glass.text(ctx, "", 24f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val artist = Glass.text(ctx, "", 17f, Glass.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val play = Glass.icon(ctx, R.drawable.ic_play, 38f, Glass.TEXT).apply { Glass.pressable(this, 48, strong = true) { MediaHub.playPause() } }
+        val parts = Parts(art, title, artist, play, app)
+
+        val fg = Glass.vbox(ctx, Gravity.CENTER_HORIZONTAL).apply {
+            setPadding(ctx.dp(20), ctx.dp(20), ctx.dp(20), ctx.dp(24))
+            addView(art, Glass.lp(artSize, artSize))
+            addView(app.apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(14), 0, 0) })
+            addView(title.apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
+            addView(artist.apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
+            addView(View(ctx), Glass.lp(1, 0, 1f))
+            addView(Glass.hbox(ctx, Gravity.CENTER).apply {
+                addView(Glass.icon(ctx, R.drawable.ic_prev, 30f, Glass.TEXT).apply { Glass.pressable(this, 38) { MediaHub.previous() } }, Glass.lp(ctx.dp(76), ctx.dp(76)))
+                addView(play, Glass.lp(ctx.dp(96), ctx.dp(96)).apply { setMargins(ctx.dp(22), 0, ctx.dp(22), 0) })
+                addView(Glass.icon(ctx, R.drawable.ic_next, 30f, Glass.TEXT).apply { Glass.pressable(this, 38) { MediaHub.next() } }, Glass.lp(ctx.dp(76), ctx.dp(76)))
+            })
+            addView(View(ctx), Glass.lp(1, 0, 0.5f))
+            setOnClickListener { AppsScreen.openCurrent(shell, MediaHub.packageName) }
+        }
+        val root = android.widget.FrameLayout(ctx).apply {
+            background = Glass.panel(ctx, 28)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, ctx.dp(28).toFloat())
+            }
+            addView(bgArt, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(View(ctx).apply { setBackgroundColor(0x780C1018.toInt()) }, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(View(ctx).apply { background = Glass.panel(ctx, 28) }, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(fg, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val listener: (MediaHub.NowPlaying?) -> Unit = { np ->
+            bind(parts, np)
+            if (np?.art != null) bgArt.setImageBitmap(np.art) else bgArt.setImageDrawable(null)
+        }
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { MediaHub.onChange += listener; listener(MediaHub.current) }
+            override fun onViewDetachedFromWindow(v: View) { MediaHub.onChange -= listener }
+        })
+        return root
+    }
 
     private class Parts(val art: ImageView, val title: TextView, val artist: TextView, val play: Glass.Icon, val app: TextView?)
 
@@ -57,7 +119,7 @@ object NowPlayingCard {
                 addView(title); addView(artist.apply { setPadding(0, ctx.dp(4), 0, 0) })
             }, Glass.lp(0, Glass.WRAP, 1f))
             addView(play, Glass.lp(ctx.dp(56), ctx.dp(56)))
-            setOnClickListener { shell.show(CarShell.Screen.MUSIC) }
+            setOnClickListener { AppsScreen.openCurrent(shell, MediaHub.packageName) }
         }
 
         val listener: (MediaHub.NowPlaying?) -> Unit = { bind(parts, it) }

@@ -22,7 +22,8 @@ class MapsView(
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
             override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
-                live = MapsHost.attach(context, pkg, h.surface, w, hgt, resources.displayMetrics.densityDpi, log)
+                val carDpi = if (w < 500) 210 else 240
+                live = MapsHost.attach(context, pkg, h.surface, w, hgt, carDpi, log)
                 if (!live) post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
             }
             override fun surfaceDestroyed(h: SurfaceHolder) { MapsHost.detach(pkg) }

@@ -14,7 +14,6 @@ object CameraScreen {
     /** Hooks the warner into a car shell; returns an undo function. */
     fun install(shell: CarShell): () -> Unit {
         shell.factories[CarShell.Screen.CAMERAS] = ::view
-        SplitScreen.cameraCard = ::card
         val warn = { cam: Camera, d: Int, stage: Int ->
             val limit = cam.maxspeed?.let { ", Tempo $it" } ?: ""
             val text = if (stage == 2) "Blitzer in ${round(d)} Metern$limit" else "Achtung, Blitzer in ${round(d)} Metern$limit"

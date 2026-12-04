@@ -4,7 +4,7 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 
-/** Text to speech for read-aloud messages and warnings (German first, falls back to the default). */
+/** Text to speech for read-aloud messages and warnings (German first, prefers Google TTS / Assistant voice). */
 object Speech {
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -13,13 +13,17 @@ object Speech {
     fun say(ctx: Context, text: String) {
         if (ready) { speak(text); return }
         pending += text
-        if (tts == null) tts = TextToSpeech(ctx.applicationContext) { status ->
-            ready = status == TextToSpeech.SUCCESS
-            if (ready) {
-                val de = tts!!.setLanguage(Locale.GERMAN)
-                if (de == TextToSpeech.LANG_MISSING_DATA || de == TextToSpeech.LANG_NOT_SUPPORTED) tts!!.setLanguage(Locale.getDefault())
-                pending.forEach(::speak); pending.clear()
+        if (tts == null) {
+            val app = ctx.applicationContext
+            val init = TextToSpeech.OnInitListener { status ->
+                ready = status == TextToSpeech.SUCCESS
+                if (ready) {
+                    val de = tts!!.setLanguage(Locale.GERMAN)
+                    if (de == TextToSpeech.LANG_MISSING_DATA || de == TextToSpeech.LANG_NOT_SUPPORTED) tts!!.setLanguage(Locale.getDefault())
+                    pending.forEach(::speak); pending.clear()
+                }
             }
+            tts = runCatching { TextToSpeech(app, init, "com.google.android.tts") }.getOrElse { TextToSpeech(app, init) }
         }
     }
 

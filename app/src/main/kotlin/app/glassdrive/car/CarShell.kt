@@ -5,38 +5,37 @@ import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
+import android.widget.TextClock
 import app.glassdrive.car.Glass.dp
 import app.glassdrive.notify.NotificationHub
 
 /**
- * Root of the car screen: navigation rail on the left, the current screen, banner layer on top.
- * Everything runs on the main thread of the car display's [android.app.Presentation].
+ * Root of the car screen, laid out like Android Auto: a slim rail on the left (clock, home, apps,
+ * mic), then either the dashboard (big media card left, map right) or an open app with the map
+ * pushed to a narrow column on the right. The banner layer sits on top.
  */
 class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     enum class Screen(val icon: Int, val label: String, val tint: Int) {
         HOME(R.drawable.ic_home, "Home", Glass.TEXT),
-        SPLIT(R.drawable.ic_split, "Split", Glass.BLUE),
-        MUSIC(R.drawable.ic_music, "Apps", Glass.PINK),
-        MESSAGES(R.drawable.ic_chat, "Nachrichten", Glass.YELLOW),
-        NOTIFICATIONS(R.drawable.ic_bell, "Mitteilungen", Glass.GREEN),
-        CAMERAS(R.drawable.ic_camera, "Blitzer", Glass.ORANGE),
-        SETTINGS(R.drawable.ic_settings, "Einstellungen", Glass.GREY),
+        MUSIC(R.drawable.ic_apps, "Apps", Glass.TEXT),
+        MESSAGES(R.drawable.ic_bell, "Mitteilungen", Glass.TEXT),
+        CAMERAS(R.drawable.ic_camera, "Blitzer", Glass.TEXT),
+        SETTINGS(R.drawable.ic_settings, "Einstellungen", Glass.TEXT),
     }
 
     val root = FrameLayout(ctx)
     private val content = FrameLayout(ctx)
     private val rail = Glass.vbox(ctx, Gravity.CENTER_HORIZONTAL)
     private val railButtons = HashMap<Screen, View>()
-    private val badges = HashMap<Screen, TextView>()
     val banner = Banner(this)
     private val screens = HashMap<Screen, View>()
+    /** The map slot; moved between dashboard (wide) and app layout (narrow). */
+    val map by lazy { MapPane(this) }
     var current = Screen.HOME
         private set
-    /** Extra screens provided by features (Blitzer, Melo, Maps): build on first show. */
+    /** Extra screens provided by features (Blitzer): built on first show. */
     val factories = HashMap<Screen, (CarShell) -> View>()
-    private val onHub = { updateBadges() }
     private val onBanner = { item: NotificationHub.Item ->
         if (SettingsScreen.enabled(ctx, SettingsScreen.BANNERS)) banner.show(item)
         if (item.isMessage && SettingsScreen.enabled(ctx, SettingsScreen.READ_ALOUD)) Speech.say(ctx, "${item.title} schreibt: ${item.text}")
@@ -46,105 +45,104 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     init {
         root.addView(Glass.backdrop(ctx))
         val row = Glass.hbox(ctx, Gravity.NO_GRAVITY)
-        rail.setPadding(0, ctx.dp(14), 0, ctx.dp(14))
-        rail.background = Glass.panel(ctx, 30)
-        Screen.entries.forEach { s -> rail.addView(railButton(s), Glass.lp(ctx.dp(84), 0, 1f).apply { topMargin = ctx.dp(2) }) }
-        rail.addView(Glass.icon(ctx, R.drawable.ic_mic, 30f, Glass.BLUE).apply {
-            Glass.pressable(this, 30, strong = true) { Voice.command(this@CarShell) }
-        }, Glass.lp(ctx.dp(72), ctx.dp(72)).apply { topMargin = ctx.dp(8) })
-        row.addView(rail, Glass.lp(ctx.dp(96), Glass.MATCH).apply { setMargins(ctx.dp(14), ctx.dp(14), 0, ctx.dp(14)) })
+        rail.background = Glass.panel(ctx, 28)
+        rail.setPadding(ctx.dp(6), ctx.dp(14), ctx.dp(6), ctx.dp(14))
+        rail.addView(Glass.vbox(ctx, Gravity.CENTER_HORIZONTAL).apply {
+            setPadding(ctx.dp(4), ctx.dp(4), ctx.dp(4), ctx.dp(4))
+            addView(TextClock(ctx).apply {
+                format24Hour = "HH:mm"; format12Hour = "HH:mm"; textSize = 21f; gravity = Gravity.CENTER
+                setTextColor(Glass.TEXT); typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            })
+            addView(TextClock(ctx).apply {
+                format24Hour = "EEE d."; format12Hour = "EEE d."; textSize = 11f; gravity = Gravity.CENTER
+                setTextColor(Glass.TEXT_DIM); setPadding(0, ctx.dp(2), 0, 0)
+            })
+        }, Glass.lp(Glass.MATCH, Glass.WRAP))
+        rail.addView(View(ctx), Glass.lp(1, 0, 1f))
+        listOf(Screen.HOME, Screen.MUSIC, Screen.MESSAGES).forEach { s -> rail.addView(railButton(s), Glass.lp(ctx.dp(60), ctx.dp(60)).apply { topMargin = ctx.dp(10) }) }
+        rail.addView(View(ctx), Glass.lp(1, 0, 1f))
+        rail.addView(railButton(Screen.SETTINGS), Glass.lp(ctx.dp(52), ctx.dp(52)))
+        rail.addView(Glass.glassIcon(ctx, R.drawable.ic_mic, 60, Glass.BLUE).apply {
+            Glass.pressable(this, 30, bare = true) {
+                runCatching {
+                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure { Voice.command(this@CarShell) }
+            }
+        }, Glass.lp(ctx.dp(60), ctx.dp(60)).apply { topMargin = ctx.dp(10) })
+        row.addView(rail, Glass.lp(ctx.dp(78), Glass.MATCH).apply { setMargins(ctx.dp(12), ctx.dp(12), ctx.dp(12), ctx.dp(12)) })
         row.addView(content, Glass.lp(0, Glass.MATCH, 1f))
         root.addView(row)
-        root.addView(banner.view,FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(16) })
-        NotificationHub.onChange += onHub
+        root.addView(banner.view, FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(14) })
         NotificationHub.onNew += onBanner
         undoFeatures = listOf(CameraScreen.install(this))
         show(Screen.HOME)
-        updateBadges()
     }
 
-    private fun railButton(s: Screen): View {
-        val box = FrameLayout(ctx)
-        val col = Glass.vbox(ctx, Gravity.CENTER)
-        col.addView(Glass.icon(ctx, s.icon, 28f, s.tint))
-        col.addView(Glass.text(ctx, s.label, 11f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(4), 0, 0) })
-        box.addView(col, FrameLayout.LayoutParams(-1, -1))
-        val badge = Glass.text(ctx, "", 11f, Glass.TEXT, bold = true).apply {
-            gravity = Gravity.CENTER; visibility = View.GONE
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.dp(10).toFloat(); setColor(Glass.RED) }
-            setPadding(ctx.dp(6), ctx.dp(2), ctx.dp(6), ctx.dp(2))
-        }
-        box.addView(badge, FrameLayout.LayoutParams(Glass.WRAP, Glass.WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.dp(6), ctx.dp(10), 0) })
-        badges[s] = badge
-        Glass.pressable(box, 22) { show(s) }
-        box.background = null
-        railButtons[s] = box
-        return box
+    private fun railButton(s: Screen): View = FrameLayout(ctx).apply {
+        addView(Glass.icon(ctx, s.icon, if (s == Screen.SETTINGS) 24f else 28f, Glass.TEXT_DIM), FrameLayout.LayoutParams(-1, -1))
+        Glass.pressable(this, 30, bare = true) { show(s) }
+        railButtons[s] = this
     }
 
     fun show(s: Screen) {
         if (s != current || content.childCount == 0) log("screen: ${s.label}")
         current = s
         if (s == Screen.SETTINGS) screens.remove(s) // shows live status
-        val v = screens.getOrPut(s) { build(s) }
         content.removeAllViews()
+        (map.parent as? android.view.ViewGroup)?.removeView(map)
+        map.shrunk = s != Screen.HOME
+        val v = if (s == Screen.HOME) dashboard() else withMap(screens.getOrPut(s) { build(s) })
         (v.parent as? android.view.ViewGroup)?.removeView(v)
         content.addView(v, FrameLayout.LayoutParams(-1, -1))
-        railButtons.forEach { (k, b) -> b.background = if (k == s) Glass.panel(ctx, 22, strong = true) else null }
+        railButtons.forEach { (k, b) ->
+            val on = k == s || (k == Screen.MUSIC && s !in listOf(Screen.HOME, Screen.SETTINGS, Screen.MESSAGES))
+            b.background = if (on) Glass.panel(ctx, 30, strong = true) else null
+            ((b as FrameLayout).getChildAt(0) as Glass.Icon).let { it.set(k.icon, if (on) Glass.TEXT else Glass.TEXT_DIM) }
+        }
     }
 
-    /** Starts navigation; the Maps feature replaces this to show it in the car's map pane. */
+    /** Home: big now-playing card on the left, the map on the right (Android Auto's dashboard). */
+    private fun dashboard(): View = Glass.hbox(ctx, Gravity.NO_GRAVITY).apply {
+        setPadding(0, ctx.dp(12), ctx.dp(12), ctx.dp(12))
+        addView(NowPlayingCard.dashboard(this@CarShell), Glass.lp(0, Glass.MATCH, 1f))
+        addView(map, Glass.lp(0, Glass.MATCH, 1.55f).apply { marginStart = ctx.dp(12) })
+    }
+
+    /** An app or screen fills the middle; the map shrinks into a column on the right. */
+    private fun withMap(v: View): View = Glass.hbox(ctx, Gravity.NO_GRAVITY).apply {
+        setPadding(0, ctx.dp(12), ctx.dp(12), ctx.dp(12))
+        (v.parent as? android.view.ViewGroup)?.removeView(v)
+        val box = FrameLayout(ctx).apply { background = Glass.panel(ctx, 28); clipToOutline = true; addView(v, FrameLayout.LayoutParams(-1, -1)) }
+        addView(box, Glass.lp(0, Glass.MATCH, 1f))
+        addView(map, Glass.lp(ctx.dp(330), Glass.MATCH).apply { marginStart = ctx.dp(12) })
+    }
+
+    /** Starts navigation; shows it in the map pane when Maps runs there. */
     var navigator: (String) -> Unit = { dest ->
-        if (app.glassdrive.maps.MapsHost.permitted) app.glassdrive.maps.MapsHost.navigate(ctx, dest)
+        if (app.glassdrive.maps.MapsHost.permitted) { map.select(app.glassdrive.maps.MapsHost.MAPS); app.glassdrive.maps.MapsHost.navigate(ctx, dest) }
         else runCatching { ctx.startActivity(Voice.mapsIntent(dest)) }.onFailure { log("maps: $it") }
     }
 
-    fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.SPLIT) }
+    fun navigate(dest: String) { log("navigate: $dest"); navigator(dest); show(Screen.HOME) }
 
     /** Drops a cached screen so it is rebuilt on next show (e.g. after data changed). */
     fun invalidate(s: Screen) { screens.remove(s); if (current == s) show(s) }
 
     private fun build(s: Screen): View = factories[s]?.invoke(this) ?: when (s) {
-        Screen.HOME -> HomeScreen.view(this)
-        Screen.SPLIT -> SplitScreen.view(this)
-        Screen.MESSAGES -> InboxScreens.messages(this)
-        Screen.NOTIFICATIONS -> InboxScreens.notifications(this)
+        Screen.MESSAGES -> InboxScreens.view(this)
         Screen.MUSIC -> app.glassdrive.apps.AppsScreen.view(this)
         Screen.SETTINGS -> SettingsScreen.view(this)
-        else -> placeholder(s)
+        else -> View(ctx)
     }
 
     private val appHosts = ArrayList<app.glassdrive.apps.CarAppHost>()
     fun trackHost(h: app.glassdrive.apps.CarAppHost) { appHosts += h }
 
-    /** Melo hosted through the Car App Library, or null when Melo (or its car service) is missing. */
-    fun melo(full: Boolean): View? {
-        val comp = app.glassdrive.apps.CarAppView.findMelo(ctx, full) ?: return null
-        val host = app.glassdrive.apps.CarAppHost(ctx, comp, log).also { appHosts += it }
-        return app.glassdrive.apps.CarAppView(ctx, host) { NowPlayingCard.full(this) }
-    }
-
-    private fun placeholder(s: Screen): View = Glass.vbox(ctx, Gravity.CENTER).apply {
-        addView(Glass.icon(ctx, s.icon, 64f, s.tint))
-        addView(Glass.text(ctx, s.label, 26f, light = true).apply { setPadding(0, ctx.dp(12), 0, 0) })
-        addView(Glass.text(ctx, "kommt bald", 16f, Glass.TEXT_DIM).apply { setPadding(0, ctx.dp(6), 0, 0) })
-    }
-
-    private fun updateBadges() {
-        val msgs = NotificationHub.messages().size
-        val all = NotificationHub.all().size
-        listOf(Screen.MESSAGES to msgs, Screen.NOTIFICATIONS to all).forEach { (s, n) ->
-            badges[s]?.apply { text = if (n > 9) "9+" else "$n"; visibility = if (n > 0) View.VISIBLE else View.GONE }
-        }
-        screens.remove(Screen.MESSAGES); screens.remove(Screen.NOTIFICATIONS)
-        if (current in listOf(Screen.MESSAGES, Screen.NOTIFICATIONS)) show(current)
-    }
-
     fun dispose() {
-        NotificationHub.onChange -= onHub
         NotificationHub.onNew -= onBanner
         banner.dispose()
         undoFeatures.forEach { it() }
         appHosts.forEach { it.disconnect() }
+        map.dispose()
     }
 }

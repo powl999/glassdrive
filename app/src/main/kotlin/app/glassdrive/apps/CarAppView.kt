@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 class CarAppView(ctx: Context, private val host: CarAppHost, private val fallback: () -> View) : FrameLayout(ctx) {
 
     private val surfaceView = SurfaceView(ctx)
+    private var fallenBack = false
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onSingleTapUp(e: MotionEvent): Boolean { host.click(e.x, e.y); android.util.Log.i("GlassDrive", "car app click ${e.x},${e.y}"); return true }
@@ -29,12 +30,12 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
                 host.surfaceAvailable(h.surface, w, hgt, resources.displayMetrics.densityDpi)
             override fun surfaceDestroyed(h: SurfaceHolder) = host.surfaceDestroyed()
         })
-        host.onFailed = { post { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) } }
+        host.onFailed = { post { fallenBack = true; removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) } }
         host.connect()
     }
 
-    override fun onTouchEvent(e: MotionEvent): Boolean = gestures.onTouchEvent(e)
-    override fun onInterceptTouchEvent(e: MotionEvent) = true
+    override fun onTouchEvent(e: MotionEvent): Boolean = if (fallenBack) false else gestures.onTouchEvent(e)
+    override fun onInterceptTouchEvent(e: MotionEvent) = !fallenBack
 
     companion object {
         const val ACTION = "androidx.car.app.CarAppService"

@@ -26,6 +26,11 @@ object MapsHost {
 
     private val displays = HashMap<String, VirtualDisplay>()
     private val started = HashSet<String>()
+    private val detached = HashSet<String>()
+    private val directActivities = mapOf(
+        "com.whatsapp" to "com.whatsapp/.home.ui.HomeActivity",
+        MAPS to "$MAPS/com.google.android.maps.MapsActivity",
+    )
     private var inputManager: Any? = null
     private var inject: java.lang.reflect.Method? = null
     private var log: (String) -> Unit = {}
@@ -46,25 +51,41 @@ object MapsHost {
             val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
             displays[pkg] = vd
+            setLocalIme(vd.display.displayId)
             log("app display ${vd.display.displayId} for $pkg ${w}x$h")
         } else {
             d.resize(w, h, dpi); d.surface = surface
         }
-        if (started.add(pkg)) launch(ctx, pkg, null)
+        if (started.add(pkg)) launch(ctx, pkg, null) else if (detached.remove(pkg)) ensureRunning(ctx, pkg)
         return true
     }
 
-    fun detach(pkg: String) { displays[pkg]?.surface = null }
+    fun detach(pkg: String) { displays[pkg]?.surface = null; detached.add(pkg) }
 
     /** Starts [pkg] on its car display; Maps with [dest] goes straight into navigation. */
     fun launch(ctx: Context, pkg: String, dest: String?) {
         val id = displays[pkg]?.display?.displayId ?: return
-        val target = when {
-            dest != null -> "-a android.intent.action.VIEW -d '${"google.navigation:q=" + Uri.encode(dest)}' $pkg"
-            pkg == MAPS -> "-n $MAPS/com.google.android.maps.MapsActivity"
-            else -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.component?.let { "-n ${it.flattenToShortString()}" } ?: return
-        }
-        shell("am start --display $id $target")
+        val target = targetFor(ctx, pkg, dest) ?: return
+        // NEW_TASK keeps launch on the target virtual display.
+        shell("am start --display $id -f 0x10000000 $target")
+    }
+
+    fun relaunch(ctx: Context, pkg: String) {
+        started.add(pkg)
+        launch(ctx, pkg, null)
+    }
+
+    private fun ensureRunning(ctx: Context, pkg: String) {
+        val id = displays[pkg]?.display?.displayId ?: return
+        val target = targetFor(ctx, pkg, null) ?: return
+        // If the app was closed or crashed on its display, bring it back without disturbing live tasks.
+        shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{ok=1} END{exit !ok}' || am start --display $id -f 0x10000000 $target")
+    }
+
+    private fun targetFor(ctx: Context, pkg: String, dest: String?): String? = when {
+        dest != null -> "-a android.intent.action.VIEW -d '${"google.navigation:q=" + Uri.encode(dest)}' $pkg"
+        pkg in directActivities -> "-n ${directActivities[pkg]}"
+        else -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.component?.let { "-n ${it.flattenToShortString()}" }
     }
 
     fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
@@ -101,4 +122,12 @@ object MapsHost {
             ev.recycle()
         }.onFailure { log("app touch: $it") }
     }
+
+    /** Route soft keyboard (IME) to the car virtual display instead of the phone screen. */
+    private fun setLocalIme(displayId: Int) = runCatching {
+        HiddenApiBypass.addHiddenApiExemptions("")
+        val wb = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("window"))
+        val wm = Class.forName("android.view.IWindowManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, wb)
+        wm.javaClass.getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, displayId, 0)
+    }.onFailure { log("ime policy: $it") }
 }

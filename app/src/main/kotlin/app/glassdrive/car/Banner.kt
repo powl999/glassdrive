@@ -82,7 +82,7 @@ class Banner(private val shell: CarShell) {
         val it = item ?: run { dismiss(); alertTarget?.let(shell::show); return }
         dismiss()
         if (it.isMessage) InboxScreens.selected = it.key
-        shell.show(if (it.isMessage) CarShell.Screen.MESSAGES else CarShell.Screen.NOTIFICATIONS)
+        shell.show(CarShell.Screen.MESSAGES)
     }
 
     fun dismiss() {

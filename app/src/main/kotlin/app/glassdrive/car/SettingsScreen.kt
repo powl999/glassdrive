@@ -15,8 +15,20 @@ object SettingsScreen {
     const val BANNERS = "banners"
     const val READ_ALOUD = "read_aloud"
     const val CAMERAS = "cameras"
+    private const val EXTRA_APPS = "extra_apps"
 
     private val DEFAULTS = mapOf(BANNERS to true, READ_ALOUD to false, CAMERAS to true)
+
+    fun extraApps(ctx: Context): Set<String> =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(EXTRA_APPS, emptySet()) ?: emptySet()
+
+    private fun toggleExtraApp(ctx: Context, pkg: String): Boolean {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val next = HashSet(prefs.getStringSet(EXTRA_APPS, emptySet()) ?: emptySet())
+        val added = if (pkg in next) { next.remove(pkg); false } else { next.add(pkg); true }
+        prefs.edit().putStringSet(EXTRA_APPS, next).apply()
+        return added
+    }
 
     fun enabled(ctx: Context, key: String, default: Boolean = DEFAULTS[key] ?: true) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, default)
@@ -46,7 +58,55 @@ object SettingsScreen {
                 addView(Glass.text(ctx, v, 17f, Glass.TEXT_DIM))
             })
         }
+        col.addView(Glass.text(ctx, "Apps im Launcher", 20f, light = true).apply { setPadding(0, ctx.dp(22), 0, ctx.dp(6)) })
+        val picker = Glass.vbox(ctx).apply { visibility = View.GONE }
+        val expandBtn = Glass.text(ctx, "Weitere Handy-Apps hinzufügen ▾", 16f, bold = true).apply {
+            setPadding(ctx.dp(18), ctx.dp(14), ctx.dp(18), ctx.dp(14))
+            Glass.pressable(this, 20) {
+                if (picker.visibility == View.VISIBLE) {
+                    picker.visibility = View.GONE
+                    text = "Weitere Handy-Apps hinzufügen ▾"
+                } else {
+                    if (picker.childCount == 0) populateApps(shell, picker)
+                    picker.visibility = View.VISIBLE
+                    text = "App-Liste ausblenden ▴"
+                }
+            }
+        }
+        col.addView(expandBtn, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = ctx.dp(6) })
+        col.addView(picker, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = ctx.dp(8) })
         return ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(col) }
+    }
+
+    private fun populateApps(shell: CarShell, box: android.widget.LinearLayout) {
+        val ctx = shell.ctx
+        val pm = ctx.packageManager
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val installed = pm.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.packageName }.distinct()
+            .filter { it != ctx.packageName }
+            .map { pkg -> pkg to runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) }
+            .sortedBy { it.second.lowercase() }
+        installed.forEach { (pkg, label) ->
+            val badge = Glass.text(ctx, "", 14f, bold = true).apply {
+                gravity = Gravity.CENTER; setPadding(ctx.dp(14), ctx.dp(8), ctx.dp(14), ctx.dp(8))
+            }
+            fun bind(on: Boolean) {
+                badge.text = if (on) "Im Launcher" else "Hinzufügen"
+                badge.background = Glass.panel(ctx, 16, strong = on, tint = if (on) Glass.GREEN else android.graphics.Color.WHITE)
+            }
+            bind(pkg in extraApps(ctx))
+            box.addView(Glass.hbox(ctx).apply {
+                setPadding(ctx.dp(12), ctx.dp(10), ctx.dp(12), ctx.dp(10))
+                addView(Glass.appGlassIcon(ctx, pkg, 42), Glass.lp(ctx.dp(42), ctx.dp(42)))
+                addView(Glass.text(ctx, label, 16f).apply { setPadding(ctx.dp(12), 0, 0, 0) }, Glass.lp(0, Glass.WRAP, 1f))
+                addView(badge)
+                Glass.pressable(this, 18) {
+                    bind(toggleExtraApp(ctx, pkg))
+                    shell.invalidate(CarShell.Screen.MUSIC)
+                }
+            }, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = ctx.dp(6) })
+        }
     }
 
     private fun toggle(shell: CarShell, title: String, sub: String, key: String, cameras: Boolean, onChange: (Boolean) -> Unit = {}): View {
