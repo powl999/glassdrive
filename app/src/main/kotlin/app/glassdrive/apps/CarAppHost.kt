@@ -67,10 +67,12 @@ class CarAppHost(private val ctx: Context, val component: ComponentName, private
     }
 
     fun disconnect() {
+        surfaceDestroyed()
         val a = app
         if (a != null) runCatching { a.onAppPause(done("pause")); a.onAppStop(done("stop")) }
         if (bound) runCatching { ctx.unbindService(conn) }
         bound = false; connected = false; app = null; appManager = null; surfaceCallback = null
+        hasTemplate = false; hasSurfaceCallback = false
     }
 
     private fun start() {

@@ -94,9 +94,21 @@ object CarAudio {
             while (running) {
                 val n = r.read(buf, 0, buf.size)
                 if (n <= 0) continue
+                attenuate(buf, n)
                 if (!services.sendAudio(sink.channel, SystemClock.elapsedRealtimeNanos() / 1000, buf.copyOf(n)) && ++dropped % 500 == 0)
                     log("car audio: $dropped chunks dropped")
             }
+        }
+    }
+
+    private fun attenuate(buf: ByteArray, length: Int) {
+        var i = 0
+        while (i + 1 < length) {
+            val sample = (buf[i].toInt() and 0xff) or (buf[i + 1].toInt() shl 8)
+            val limited = (sample.toShort().toInt() * 3 / 4).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            buf[i] = limited.toByte()
+            buf[i + 1] = (limited shr 8).toByte()
+            i += 2
         }
     }
 

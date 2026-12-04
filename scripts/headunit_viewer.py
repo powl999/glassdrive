@@ -40,7 +40,7 @@ def main():
                 stop.wait(0.2)
                 continue
             with audio.open("rb") as stream:
-                ff = subprocess.Popen(["ffplay", "-loglevel", "error", "-nodisp", "-autoexit", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "-"], stdin=subprocess.PIPE)
+                ff = subprocess.Popen(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "48000", "-c", "2", "-"], stdin=subprocess.PIPE)
                 try:
                     while not stop.is_set():
                         data = stream.read(19200)
@@ -55,7 +55,10 @@ def main():
                     pass
                 finally:
                     if ff.stdin:
-                        ff.stdin.close()
+                        try:
+                            ff.stdin.close()
+                        except BrokenPipeError:
+                            pass
                     ff.terminate()
 
     def decode():
