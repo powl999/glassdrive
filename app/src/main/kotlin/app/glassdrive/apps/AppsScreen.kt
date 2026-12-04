@@ -35,10 +35,9 @@ object AppsScreen {
     private val skip = setOf("com.google.android.projection.gearhead", "com.google.android.googlequicksearchbox", "app.glassdrive")
     /** Package to open when the screen is shown (tests / "zurück zur App" / player tap). */
     var selected: String? = null
-    private var returnHome = false
 
     fun openCurrent(shell: CarShell, pkg: String?) {
-        if (pkg != null) { selected = pkg; returnHome = true }
+        if (pkg != null) selected = pkg
         shell.show(CarShell.Screen.MUSIC)
     }
 
@@ -63,13 +62,12 @@ object AppsScreen {
     fun view(shell: CarShell): View {
         val ctx = shell.ctx
         val root = FrameLayout(ctx)
+        shell.setBackHandler { shell.showLauncher() }
         val apps = discover(ctx)
-        fun showGrid() { returnHome = false; root.removeAllViews(); root.addView(grid(shell, apps) { a -> root.removeAllViews(); root.addView(page(shell, a, ::showGrid)) }) }
+        fun showGrid() { root.removeAllViews(); root.addView(grid(shell, apps) { a -> root.removeAllViews(); root.addView(page(shell, a, ::showGrid)) }) }
         val pre = apps.firstOrNull { it.pkg == selected }
-        val goHome = returnHome
         selected = null
-        returnHome = false
-        if (pre != null) root.addView(page(shell, pre) { if (goHome) shell.show(CarShell.Screen.HOME) else showGrid() }) else showGrid()
+        if (pre != null) root.addView(page(shell, pre, ::showGrid)) else showGrid()
         return root
     }
 
@@ -104,8 +102,21 @@ object AppsScreen {
         if (a.pkg == MapsHost.MAPS) shell.map.avoid(a.pkg)
         val body = FrameLayout(ctx)
         val col = Glass.vbox(ctx)
+        var activeHost: CarAppHost? = null
+        var appBacks = 0
+        fun appBack() {
+            if (++appBacks > 1) { shell.showLauncher(); return }
+            when {
+                MapsHost.permitted -> MapsHost.back(a.pkg) { shell.showLauncher() }
+                activeHost != null -> activeHost?.back()
+                else -> shell.showLauncher()
+            }
+        }
         val header = Glass.hbox(ctx).apply { setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(4)) }
-        header.addView(Glass.icon(ctx, R.drawable.ic_prev, 22f, Glass.TEXT).apply { Glass.pressable(this, 22) { back() } }, Glass.lp(ctx.dp(48), ctx.dp(48)))
+        header.addView(Glass.icon(ctx, R.drawable.ic_prev, 22f, Glass.TEXT).apply {
+            contentDescription = "Zurück in der App"
+            Glass.pressable(this, 22) { appBack() }
+        }, Glass.lp(ctx.dp(48), ctx.dp(48)))
         header.addView(roundIcon(ctx, a.pkg, 36), Glass.lp(ctx.dp(36), ctx.dp(36)).apply { marginStart = ctx.dp(10) })
         header.addView(Glass.text(ctx, a.label, 22f, light = true).apply { setPadding(ctx.dp(12), 0, 0, 0) }, Glass.lp(0, Glass.WRAP, 1f))
         fun show(v: View) { body.removeAllViews(); body.addView(v, FrameLayout.LayoutParams(-1, -1)) }
@@ -119,7 +130,7 @@ object AppsScreen {
             }
         }
         fun launchContent(): View = if (a.car != null && a.pkg != app.glassdrive.car.MapPane.BLITZER) {
-            CarAppView(ctx, CarAppHost(ctx, a.car, shell.log).also { shell.trackHost(it) }) {
+            CarAppView(ctx, CarAppHost(ctx, a.car, shell.log).also { activeHost = it; shell.trackHost(it) }) {
                 if (a.pkg.startsWith("in.melo") && !MapsHost.permitted) NowPlayingCard.full(shell) else carLayout()
             }
         } else carLayout()
@@ -137,7 +148,8 @@ object AppsScreen {
             }, Glass.lp(Glass.WRAP, ctx.dp(48)).apply { marginStart = ctx.dp(8) })
         }
         header.addView(Glass.icon(ctx, R.drawable.ic_close, 22f, Glass.TEXT).apply {
-            Glass.pressable(this, 22) { back() }
+            contentDescription = "App schließen"
+            Glass.pressable(this, 22) { shell.showLauncher() }
         }, Glass.lp(ctx.dp(48), ctx.dp(48)).apply { marginStart = ctx.dp(8) })
         col.addView(header)
         col.addView(body, Glass.lp(Glass.MATCH, 0, 1f))

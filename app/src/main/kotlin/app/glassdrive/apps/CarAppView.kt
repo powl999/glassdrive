@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -16,6 +17,12 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
     private val surfaceView = SurfaceView(ctx)
     private var fallenBack = false
     private var ready = false
+    private var pendingSurface: Triple<Surface, Pair<Int, Int>, Int>? = null
+    private val pushSurface = Runnable {
+        val (surface, size, dpi) = pendingSurface ?: return@Runnable
+        pendingSurface = null
+        if (!fallenBack) host.surfaceAvailable(surface, size.first, size.second, dpi)
+    }
     private val watchdog = Runnable {
         if (!ready && !fallenBack) host.onFailed?.invoke("timeout: no template or surface")
     }
@@ -30,9 +37,16 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
         addView(surfaceView, LayoutParams(-1, -1))
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
-            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) =
-                host.surfaceAvailable(h.surface, w, hgt, resources.displayMetrics.densityDpi)
-            override fun surfaceDestroyed(h: SurfaceHolder) = host.surfaceDestroyed()
+            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+                pendingSurface = Triple(h.surface, w to hgt, resources.displayMetrics.densityDpi)
+                removeCallbacks(pushSurface)
+                postDelayed(pushSurface, 120)
+            }
+            override fun surfaceDestroyed(h: SurfaceHolder) {
+                removeCallbacks(pushSurface)
+                pendingSurface = null
+                host.surfaceDestroyed()
+            }
         })
         host.onReady = { ready = true }
         val outerFailed = host.onFailed

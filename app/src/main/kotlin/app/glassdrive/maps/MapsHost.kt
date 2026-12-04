@@ -133,6 +133,14 @@ object MapsHost {
     }
 
     /** Re-targets a touch from the car view to [pkg]'s display and injects it with shell rights. */
+    fun back(pkg: String, onExit: () -> Unit = {}) {
+        val id = displays[pkg]?.display?.displayId ?: return onExit()
+        log("app back: pkg=$pkg display=$id")
+        shell("input keyevent --display $id 4; sleep 0.2; dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{ok=1} END{exit !ok}'") { out ->
+            if (out.trim().isEmpty()) android.os.Handler(android.os.Looper.getMainLooper()).post(onExit)
+        }
+    }
+
     fun touch(pkg: String, e: MotionEvent) {
         val id = displays[pkg]?.display?.displayId ?: return
         runCatching {

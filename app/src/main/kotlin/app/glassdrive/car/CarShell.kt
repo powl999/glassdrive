@@ -34,6 +34,10 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     val map by lazy { MapPane(this) }
     var current = Screen.HOME
         private set
+    private var backHandler: (() -> Unit)? = null
+
+    fun handleBack() { backHandler?.invoke() ?: showLauncher() }
+    fun setBackHandler(handler: (() -> Unit)?) { backHandler = handler }
     /** Extra screens provided by features (Blitzer): built on first show. */
     val factories = HashMap<Screen, (CarShell) -> View>()
     private val onBanner = { item: NotificationHub.Item ->
@@ -92,6 +96,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     fun show(s: Screen) {
         if (s != current || content.childCount == 0) log("screen: ${s.label}")
         current = s
+        if (s != Screen.MUSIC) backHandler = null
         if (s == Screen.SETTINGS) screens.remove(s) // shows live status
         content.removeAllViews()
         (map.parent as? android.view.ViewGroup)?.removeView(map)

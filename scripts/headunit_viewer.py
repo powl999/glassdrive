@@ -19,6 +19,7 @@ def main():
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--scale", type=float, default=0.75)
+    p.add_argument("--no-audio", action="store_true", help="disable live PCM playback")
     a = p.parse_args()
     root = tk.Tk()
     root.title("GlassDrive Head Unit (live)")
@@ -28,6 +29,34 @@ def main():
     stop = threading.Event()
     video = Path(a.dir) / "video.h264"
     cmd = Path(a.dir) / "cmd"
+    audio = Path(a.dir) / "audio.pcm"
+
+    def play_audio():
+        if a.no_audio:
+            return
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        while not stop.is_set():
+            if not audio.exists():
+                stop.wait(0.2)
+                continue
+            with audio.open("rb") as stream:
+                ff = subprocess.Popen(["ffplay", "-loglevel", "error", "-nodisp", "-autoexit", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "-"], stdin=subprocess.PIPE)
+                try:
+                    while not stop.is_set():
+                        data = stream.read(19200)
+                        if not data:
+                            stop.wait(0.02)
+                            continue
+                        if ff.stdin is None:
+                            break
+                        ff.stdin.write(data)
+                        ff.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+                finally:
+                    if ff.stdin:
+                        ff.stdin.close()
+                    ff.terminate()
 
     def decode():
         while not video.exists() and not stop.is_set():
@@ -71,6 +100,7 @@ def main():
     canvas.bind("<ButtonRelease-1>", lambda e: send_touch("up", e))
     root.protocol("WM_DELETE_WINDOW", lambda: (stop.set(), root.destroy()))
     threading.Thread(target=decode, daemon=True).start()
+    threading.Thread(target=play_audio, daemon=True).start()
     root.after(0, draw)
     root.mainloop()
 
