@@ -17,11 +17,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestPermissions(arrayOf(
-            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
-            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
-            Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
-        ), 1)
         logView = TextView(this).apply { textSize = 12f; setTextIsSelectable(true) }
         val scroll = ScrollView(this).apply { addView(logView) }
         val start = Button(this).apply {
@@ -54,7 +49,22 @@ class MainActivity : Activity() {
         })
         synchronized(CarLinkService.history) { logView.text = CarLinkService.history.joinToString("\n") }
         CarLinkService.listener = { line -> runOnUiThread { logView.append("\n$line") } }
-        startForegroundService(Intent(this, CarLinkService::class.java))
+        
+        // Request permissions first
+        requestPermissions(arrayOf(
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
+            Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
+        ), 1)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+            startForegroundService(Intent(this, CarLinkService::class.java))
+        } else if (requestCode == 1) {
+            logView.append("\n⚠️ Missing Bluetooth permission")
+        }
     }
 
     override fun onDestroy() {

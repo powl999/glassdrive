@@ -75,7 +75,10 @@ class CarLinkService : Service() {
         log("looking for a head unit offering ${WirelessBootstrap.SERVICE_UUID}")
         var delay = 2500L
         while (running) {
-            val candidates = adapter.bondedDevices.filter { d ->
+            val bonded = try { adapter.bondedDevices } catch (e: SecurityException) {
+                log("no BLUETOOTH_CONNECT permission, retrying"); Thread.sleep(5000); continue
+            }
+            val candidates = bonded.filter { d ->
                 d.uuids?.any { it.uuid == uuid } == true || d.name?.contains("auto", ignoreCase = true) == true
             }
             for (device in candidates) {
