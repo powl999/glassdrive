@@ -19,6 +19,7 @@ import app.glassdrive.notify.NotificationHub
  *   --es screen MESSAGES          switch screen
  *   --es inject "Anna|Kommst du?" fake message notification (banner + inbox)
  *   --es notify "Paket|Kommt heute" fake plain notification
+ *   --es call "Anna|Eingehender Anruf" fake incoming call banner
  *   --es voice "navigiere nach Berlin"   run a voice command as if spoken
  */
 class PreviewActivity : Activity() {
@@ -71,6 +72,7 @@ class PreviewActivity : Activity() {
             i.getStringExtra("screen")?.let { name -> CarShell.Screen.entries.firstOrNull { it.name == name }?.let(s::show) }
             i.getStringExtra("inject")?.let { fake(it, message = true) }
             i.getStringExtra("notify")?.let { fake(it, message = false) }
+    i.getStringExtra("call")?.let { fakeCall(it) }
             i.getStringExtra("voice")?.let { Voice.handle(s, it) }
             // handshake test against any car app service, e.g. com.spotify.music/com.spotify.carapplibrary.androidauto.AndroidAutoService
             i.getStringExtra("carapp")?.let { c -> android.content.ComponentName.unflattenFromString(c)?.let { app.glassdrive.apps.CarAppHost(s.ctx, it, s.log).connect() } }
@@ -105,7 +107,15 @@ class PreviewActivity : Activity() {
             }
         }
 
-        private fun fake(spec: String, message: Boolean) {
+        private fun fakeCall(spec: String) {
+        val (title, text) = spec.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "Eingehender Anruf" } }
+        NotificationHub.inject(NotificationHub.Item("test:call:${System.nanoTime()}", "app.glassdrive.phone", "Telefon", title, text,
+            System.currentTimeMillis(), false, listOf(text), null, null, null, true,
+            android.app.Notification.Action.Builder(null, "Annehmen", null).setSemanticAction(android.app.Notification.Action.SEMANTIC_ACTION_CALL).build(),
+            android.app.Notification.Action.Builder(null, "Ablehnen", null).build()))
+    }
+
+    private fun fake(spec: String, message: Boolean) {
             val (title, text) = spec.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
             NotificationHub.inject(NotificationHub.Item("test:$title:${System.nanoTime()}", "app.glassdrive.test",
                 if (message) "WhatsApp" else "Test", title, text, System.currentTimeMillis(), message,
