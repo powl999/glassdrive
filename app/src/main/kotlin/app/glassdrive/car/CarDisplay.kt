@@ -2,7 +2,6 @@ package app.glassdrive.car
 
 import android.app.Presentation
 import android.content.Context
-import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -64,12 +63,7 @@ class CarDisplay(
         val surface = c.createInputSurface()
         c.start()
         codec = c
-        display = context.getSystemService(DisplayManager::class.java)
-            .createVirtualDisplay(
-                "GlassDrive car", width, height, displayDpi, surface,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
-            )
+        display = app.glassdrive.maps.MapsHost.createDisplay(context, "GlassDrive car", width, height, displayDpi, surface)
         main.post {
             val p = Presentation(context, display!!.display)
             p.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

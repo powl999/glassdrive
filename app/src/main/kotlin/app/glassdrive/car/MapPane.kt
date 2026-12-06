@@ -53,8 +53,7 @@ class MapPane(private val shell: CarShell) : FrameLayout(shell.ctx) {
     fun select(pkg: String) {
         if (pkg == source) {
             if (MapsHost.permitted) MapsHost.relaunch(ctx, pkg)
-            load()
-            return
+            load(); return
         }
         source = pkg
         prefs.edit().putString("source", pkg).apply()

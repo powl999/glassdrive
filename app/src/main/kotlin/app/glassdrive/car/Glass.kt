@@ -28,21 +28,22 @@ object Glass {
 
     /** Frosted liquid-glass card with a bright top-lit rim; [tint] colours it (art placeholders). */
     fun panel(ctx: Context, radius: Int = 26, strong: Boolean = false, tint: Int = Color.WHITE) = (
-        if (tint != Color.WHITE) GradientDrawable().apply { setColor(withAlpha(tint, if (strong) 0x66 else 0x38)) }
+        if (tint != Color.WHITE) GradientDrawable().apply { setColor(withAlpha(tint, if (strong) 0x72 else 0x40)) }
         else GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            if (strong) intArrayOf(0x8C45397A.toInt(), 0x66221C42.toInt()) else intArrayOf(0x5E2E2654.toInt(), 0x3D17132B.toInt())
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (strong) intArrayOf(0xA6544A90.toInt(), 0x7A2A234A.toInt(), 0x5C17132F.toInt())
+            else intArrayOf(0x72423A72.toInt(), 0x52211B42.toInt(), 0x3A120F28.toInt())
         )
     ).apply {
         cornerRadius = ctx.dp(radius).toFloat()
-        setStroke(ctx.dp(1).coerceAtLeast(1), if (strong) 0x75FFFFFF else 0x47FFFFFF)
+        setStroke(ctx.dp(1).coerceAtLeast(1), if (strong) 0xA8FFFFFF.toInt() else 0x66FFFFFF)
     }
 
     /** Dense smoked glass for overlays (banner, voice sheet) so content below does not show through. */
     fun overlay(ctx: Context, radius: Int = 28) =
-        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF0382B66.toInt(), 0xF01B1438.toInt())).apply {
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF24A3D78.toInt(), 0xF21A1334.toInt())).apply {
             cornerRadius = ctx.dp(radius).toFloat()
-            setStroke(ctx.dp(1).coerceAtLeast(1), 0x66FFFFFF)
+            setStroke(ctx.dp(1).coerceAtLeast(1), 0x80FFFFFF.toInt())
         }
 
     fun withAlpha(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)
@@ -50,27 +51,35 @@ object Glass {
     /** Deep purple liquid-glass gradient backdrop so frosted panels shine through. */
     fun backdrop(ctx: Context): View = FrameLayout(ctx).apply {
         addView(View(ctx).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF4A2488.toInt(), 0xFF23124A.toInt(), 0xFF0A0816.toInt()))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF5A2FA0.toInt(), 0xFF2A1658.toInt(), 0xFF090713.toInt()))
         }, FrameLayout.LayoutParams(-1, -1))
         addView(View(ctx).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x553C78FF.toInt(), 0x00000000))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x664A8DFF.toInt(), 0x11000000, 0x00000000))
         }, FrameLayout.LayoutParams(-1, -1))
         addView(View(ctx).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = ctx.dp(420).toFloat()
-                colors = intArrayOf(0x66C05CFF.toInt(), 0x00000000)
+                gradientRadius = ctx.dp(460).toFloat()
+                colors = intArrayOf(0x70D06CFF.toInt(), 0x18A06CFF.toInt(), 0x00000000)
             }
-        }, FrameLayout.LayoutParams(ctx.dp(700), ctx.dp(700), Gravity.TOP or Gravity.END).apply { topMargin = -ctx.dp(180); marginEnd = -ctx.dp(120) })
+        }, FrameLayout.LayoutParams(ctx.dp(760), ctx.dp(760), Gravity.TOP or Gravity.END).apply { topMargin = -ctx.dp(200); marginEnd = -ctx.dp(140) })
         addView(View(ctx).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = ctx.dp(360).toFloat()
-                colors = intArrayOf(0x445A7BFF.toInt(), 0x00000000)
+                gradientRadius = ctx.dp(380).toFloat()
+                colors = intArrayOf(0x5A5A8CFF.toInt(), 0x145A8CFF.toInt(), 0x00000000)
             }
-        }, FrameLayout.LayoutParams(ctx.dp(620), ctx.dp(620), Gravity.BOTTOM or Gravity.START).apply { bottomMargin = -ctx.dp(160); marginStart = -ctx.dp(120) })
+        }, FrameLayout.LayoutParams(ctx.dp(660), ctx.dp(660), Gravity.BOTTOM or Gravity.START).apply { bottomMargin = -ctx.dp(180); marginStart = -ctx.dp(140) })
+        addView(View(ctx).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = ctx.dp(220).toFloat()
+                colors = intArrayOf(0x22FFFFFF.toInt(), 0x00FFFFFF)
+            }
+        }, FrameLayout.LayoutParams(ctx.dp(420), ctx.dp(220), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = -ctx.dp(70) })
     }
 
     fun text(ctx: Context, s: CharSequence = "", size: Float = 18f, color: Int = TEXT, bold: Boolean = false, light: Boolean = false) =

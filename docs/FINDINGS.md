@@ -127,6 +127,44 @@ channel. Car UI renders and streams; frames in `.scratch/live-*.png`.
 - Still open: audio content was silence in the bench run because nothing was
   playing; needs a real Melo/Spotify playback test.
 
+## Phone screen off / locked (2026-12-06, PR #33, real dongle + phone)
+
+Measured on a Nothing Phone 3a Pro, Android 17, against AOSP `main`:
+
+- **A private virtual display survives the phone sleeping.** Without `PUBLIC`
+  the display gets `FLAG_NEVER_BLANK`; the display service leaves it on and WM
+  never sleeps its apps. Verified with the phone dozing: both GlassDrive
+  displays `ON`, Maps `RESUMED` after 40 s, car video still streaming.
+- **A PUBLIC display is switched OFF with the phone** and every app on it is
+  stopped. `OWN_DISPLAY_GROUP` has the same effect (the display follows the
+  phone into DOZE and OFF), which matters for the next point.
+- **Black app pane while the phone is locked.** The keyguard "shows" on *every*
+  display (`ActivityTaskManagerService.setLockScreenShown` →
+  `KeyguardController.checkKeyguardVisibility` hides third-party activities),
+  and `RootWindowContainer` obscures app content on secondary displays unless
+  the display has `FLAG_ALWAYS_UNLOCKED`. Evidence: telling ATMS the keyguard is
+  gone (shell `setLockScreenShown(false, false)`) made the Maps window
+  `isReadyForDisplay()=true` at once. That call spoofs a security state, so it
+  is not used.
+- What does not work: `ActivityOptions.setShowWhenLocked` does not exist, shell
+  `am start` has no such option, and `showWhenLocked` on another app's activity
+  cannot be set from outside.
+- **`ALWAYS_UNLOCKED` fixes visibility but not power.** It needs
+  `OWN_DISPLAY_GROUP`; shell holds `ADD_ALWAYS_UNLOCKED_DISPLAY`. With
+  `PRESENTATION|OWN_CONTENT_ONLY|DESTROY_CONTENT_ON_REMOVAL|TRUSTED|
+  OWN_DISPLAY_GROUP|ALWAYS_UNLOCKED` (7434) Melo stayed
+  `visibleRequested=true` while the phone was locked, but the display went
+  `DOZE` and then `OFF` with the phone (app `STOPPED` after ~25 s).
+- `IDisplayManager.requestDisplayPower(id, STATE_ON)` returns `false` for
+  virtual displays ("runnable is null").
+- **Open:** keep that display's power group awake. `PowerManagerService` sums
+  wake locks per display group (`WakeLock.getPowerGroupId`), and
+  `PowerManager.newWakeLock(level, tag, displayId)` (hidden) targets one
+  display. A first probe using `createDisplayContext(display)` put the lock on
+  `powerGroupId=0`, so this path is unverified.
+- Watchdog tick 3 s → 10 s: one `dumpsys activity` per tick instead of three,
+  suspecting it in the reported ~6 s touch latency (not measured yet).
+
 ## Rust?
 Not warranted yet. The hottest path (#1) is a one-line Kotlin logic fix, not a
 language problem. Rust via NDK would only pay off for frame/protocol crunching
