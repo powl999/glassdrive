@@ -139,13 +139,15 @@ object Glass {
     /** Press feedback: brighter glass, slight shrink; [onClick] on release. */
     fun pressable(v: View, radius: Int = 26, strong: Boolean = false, bare: Boolean = false, onClick: () -> Unit) {
         val ctx = v.context
-        val rest = { if (bare) null else panel(ctx, radius, strong) }
-        v.background = rest()
+        // build the two states once, not on every touch (these views are tapped and scrolled a lot)
+        val restDrawable = if (bare) null else panel(ctx, radius, strong)
+        val pressedDrawable = panel(ctx, radius, true)
+        v.background = restDrawable
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { view.background = panel(ctx, radius, true); view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(80).start() }
+                MotionEvent.ACTION_DOWN -> { view.background = pressedDrawable; view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(80).start() }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    view.background = rest()
+                    view.background = restDrawable
                     view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
                     if (e.actionMasked == MotionEvent.ACTION_UP && e.x in 0f..view.width.toFloat() && e.y in 0f..view.height.toFloat()) onClick()
                 }
