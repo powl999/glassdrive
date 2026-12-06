@@ -2,6 +2,8 @@ package app.glassdrive.blitzer
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CameraMathTest {
@@ -38,6 +40,32 @@ class CameraMathTest {
         val tiles = CameraMath.tilesAround(lat, lon)
         assertEquals(9, tiles.size)
         assertTrue(Pair(210, 53) in tiles)
+    }
+
+    @Test fun announcesOncePerRisingStage() {
+        // approach cam 1: early (1), then close (2) -> two warnings; repeats stay quiet
+        var (say, st) = CameraMath.nextAnnounce(null, 1L, 1); assertTrue(say)
+        run { val r = CameraMath.nextAnnounce(st, 1L, 1); assertFalse(r.first); st = r.second }
+        run { val r = CameraMath.nextAnnounce(st, 1L, 2); assertTrue(r.first); st = r.second }
+        run { val r = CameraMath.nextAnnounce(st, 1L, 2); assertFalse(r.first); st = r.second }
+    }
+
+    @Test fun jitterDownAndBackStaysQuiet() {
+        val (_, s1) = CameraMath.nextAnnounce(null, 1L, 2)   // warned at close
+        val (sayDown, s2) = CameraMath.nextAnnounce(s1, 1L, 1) // jitter to early
+        assertFalse(sayDown)
+        assertFalse(CameraMath.nextAnnounce(s2, 1L, 2).first)  // back to close: no re-warn
+    }
+
+    @Test fun passingResetsSoReApproachWarnsAgain() {
+        val (_, passed) = CameraMath.nextAnnounce(CameraMath.nextAnnounce(null, 1L, 2).second, null, 0)
+        assertNull(passed)                                     // nothing ahead clears the memory
+        assertTrue(CameraMath.nextAnnounce(passed, 1L, 1).first) // same camera, later: warns again
+    }
+
+    @Test fun differentCameraAlwaysWarns() {
+        val (_, s1) = CameraMath.nextAnnounce(null, 1L, 1)
+        assertTrue(CameraMath.nextAnnounce(s1, 2L, 1).first)   // a new camera id warns at any stage
     }
 
     @Test fun parsesOverpass() {

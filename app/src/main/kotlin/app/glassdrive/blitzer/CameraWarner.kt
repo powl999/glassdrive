@@ -50,7 +50,7 @@ object CameraWarner {
     @Volatile var simulated = false
     private var dir: File? = null
     private var lm: LocationManager? = null
-    private var lastAnnounced: Pair<Long, Int>? = null
+    private var lastAnnounced: CameraMath.Announced? = null
     val onState = LinkedHashSet<(State) -> Unit>()
     /** Called once per camera and stage (1 early, 2 close) for announcements/banners. */
     val onWarn = LinkedHashSet<(Camera, Int, Int) -> Unit>()
@@ -81,15 +81,14 @@ object CameraWarner {
     /** Also fed by tests / the head unit's location sensor. */
     fun update(loc: Location) {
         ensureTiles(loc.latitude, loc.longitude)
-        val speed = if (loc.hasSpeed()) loc.speed * 3.6 else 0.0
+        val speed = if (loc.hasSpeed()) loc.speed * 3.6 else 0.0   // loc.speed is m/s; speed is km/h
         val heading = if (loc.hasBearing() && speed > 10) loc.bearing.toDouble() else null
         val cams = CameraMath.tilesAround(loc.latitude, loc.longitude).flatMap { tiles[it].orEmpty() }
         val next = CameraMath.ahead(loc.latitude, loc.longitude, heading, cams).firstOrNull()
         val stage = next?.let { CameraMath.stage(it.second, speed) } ?: 0
-        if (next != null && stage > 0 && lastAnnounced != next.first.id to stage) {
-            lastAnnounced = next.first.id to stage
-            onWarn.forEach { it(next.first, next.second.toInt(), stage) }
-        }
+        val (announce, keep) = CameraMath.nextAnnounce(lastAnnounced, next?.first?.id, stage)
+        lastAnnounced = keep
+        if (announce && next != null) onWarn.forEach { it(next.first, next.second.toInt(), stage) }
         publish(State(true, true, speed.toInt(), next?.first, next?.second?.toInt() ?: 0, stage, cams.size,
             if (cams.isEmpty() && loading.isNotEmpty()) "lade Blitzer…" else "${cams.size} Blitzer in der Nähe"))
     }
