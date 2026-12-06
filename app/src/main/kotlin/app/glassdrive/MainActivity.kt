@@ -84,6 +84,15 @@ class MainActivity : Activity() {
             Glass.pressable(this, 20, strong = tint != Glass.TEXT, onClick = onClick)
         }
 
+    /** Ask for Shizuku on start (max twice, so a denial doesn't loop): it unlocks dialog-free Wi-Fi, audio capture, screensaver fix and app projection. */
+    private var shizukuAsks = 0
+
+    override fun onResume() {
+        super.onResume()
+        val m = app.glassdrive.maps.MapsHost
+        if (m.available && !m.permitted && shizukuAsks++ < 2) m.requestPermission()
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 1 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
