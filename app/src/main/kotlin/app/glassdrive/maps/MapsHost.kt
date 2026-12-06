@@ -82,20 +82,23 @@ object MapsHost {
      * see [displayFlags] for why it survives the phone sleeping.
      */
     fun createAppDisplay(ctx: Context, name: String, w: Int, h: Int, dpi: Int, surface: Surface): VirtualDisplay {
-        ensureVirtualDevice(ctx)?.let { vd ->
-            runCatching {
-                val cfg = android.hardware.display.VirtualDisplayConfig.Builder(name, w, h, dpi)
-                    .setSurface(surface)
-                    .setFlags(displayFlags(true))
-                    .build()
-                return vd.javaClass.getMethod(
-                    "createVirtualDisplay",
-                    android.hardware.display.VirtualDisplayConfig::class.java,
-                    java.util.concurrent.Executor::class.java,
-                    VirtualDisplay.Callback::class.java,
-                ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as VirtualDisplay
-            }.onFailure { log("virtual device display fallback: $it") }
-        }
+        val cfg = android.hardware.display.VirtualDisplayConfig.Builder(name, w, h, dpi)
+            .setSurface(surface)
+            .setFlags(displayFlags(true))
+            .build()
+        fun tryCreate(vd: Any): VirtualDisplay? = runCatching {
+            vd.javaClass.getMethod(
+                "createVirtualDisplay",
+                android.hardware.display.VirtualDisplayConfig::class.java,
+                java.util.concurrent.Executor::class.java,
+                VirtualDisplay.Callback::class.java,
+            ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as VirtualDisplay
+        }.onFailure { t -> log("virtual device display fallback: ${t.cause ?: t}"); log((t.cause ?: t).stackTraceToString().lineSequence().take(4).joinToString(" | ")) }.getOrNull()
+
+        ensureVirtualDevice(ctx, wrapBinder = false)?.let { tryCreate(it) }?.let { return it }
+        runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
+        ensureVirtualDevice(ctx, wrapBinder = true)?.let { tryCreate(it) }?.let { return it }
+        runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
         return shellDisplayManager(ctx).createVirtualDisplay(name, w, h, dpi, surface, displayFlags(true))
     }
 
@@ -103,7 +106,7 @@ object MapsHost {
      * Creates a Companion-backed VirtualDevice with LOCK_STATE_ALWAYS_UNLOCKED (1) so app displays
      * stay ON and unlocked even when the phone screen is off and keyguard is locked (like Android Auto).
      */
-    private fun ensureVirtualDevice(ctx: Context): Any? {
+    private fun ensureVirtualDevice(ctx: Context, wrapBinder: Boolean = false): Any? {
         virtualDevice?.let { return it }
         if (android.os.Build.VERSION.SDK_INT < 34) return null
         return runCatching {
@@ -130,17 +133,19 @@ object MapsHost {
             vdmCls.getMethod("createVirtualDevice", Int::class.javaPrimitiveType, Class.forName("android.companion.virtual.VirtualDeviceParams"))
                 .invoke(vdm, id, params)
                 ?.also { vd ->
-                    val internal = vd.javaClass.getDeclaredField("mVirtualDeviceInternal").apply { isAccessible = true }.get(vd)
-                    val ivdField = internal.javaClass.getDeclaredField("mVirtualDevice").apply { isAccessible = true }
-                    val rawIvd = ivdField.get(internal) as android.os.IInterface
-                    runCatching {
-                        val wrappedIvd = Class.forName("android.companion.virtual.IVirtualDevice\$Stub")
-                            .getMethod("asInterface", IBinder::class.java)
-                            .invoke(null, ShizukuBinderWrapper(rawIvd.asBinder()))
-                        ivdField.set(internal, wrappedIvd)
-                    }.onFailure { log("virtual device binder wrap skipped: $it") }
+                    if (wrapBinder) {
+                        val internal = vd.javaClass.getDeclaredField("mVirtualDeviceInternal").apply { isAccessible = true }.get(vd)
+                        val ivdField = internal.javaClass.getDeclaredField("mVirtualDevice").apply { isAccessible = true }
+                        val rawIvd = ivdField.get(internal) as android.os.IInterface
+                        runCatching {
+                            val wrappedIvd = Class.forName("android.companion.virtual.IVirtualDevice\$Stub")
+                                .getMethod("asInterface", IBinder::class.java)
+                                .invoke(null, ShizukuBinderWrapper(rawIvd.asBinder()))
+                            ivdField.set(internal, wrappedIvd)
+                        }.onFailure { log("virtual device binder wrap skipped: $it") }
+                    }
                     virtualDevice = vd
-                    log("virtual device created (assoc=$id)")
+                    log("virtual device created (assoc=$id wrap=$wrapBinder)")
                 }
         }.onFailure { log("virtual device unavailable: ${it.cause ?: it}") }.getOrNull()
     }
@@ -190,7 +195,7 @@ object MapsHost {
         }
         val first = started.add(pkg)
         val wasDetached = detached.remove(pkg)
-        if (first) launch(ctx, pkg, null) else ensureRunning(ctx, pkg)
+        if (first) show(ctx, pkg, null) else ensureRunning(ctx, pkg)
         if (wasDetached) log("app reattached: $pkg")
         startWatchdog(ctx, pkg)
         return true
@@ -207,9 +212,17 @@ object MapsHost {
         shell("am force-stop $pkg; am start --display $id -f 0x10008000 $target")
     }
 
+    /** Bring [pkg] to its car display without killing it (fast path when already running). */
+    fun show(ctx: Context, pkg: String, dest: String?) {
+        val id = displays[pkg]?.display?.displayId ?: return
+        val target = targetFor(ctx, pkg, dest) ?: return
+        lastLaunch[pkg] = SystemClock.elapsedRealtime()
+        shell("am start --display $id -f 0x10008000 $target")
+    }
+
     fun relaunch(ctx: Context, pkg: String) {
         started.add(pkg)
-        launch(ctx, pkg, null)
+        show(ctx, pkg, null)
     }
 
     /** Every [WATCHDOG_MS] while [pkg] is projected: a stopped task means a black pane, so relaunch. */

@@ -2,11 +2,16 @@ package app.glassdrive.car
 
 import app.glassdrive.R
 import android.content.Context
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextClock
 import app.glassdrive.car.Glass.dp
+import app.glassdrive.notify.MediaHub
 import app.glassdrive.notify.NotificationHub
 
 /**
@@ -49,8 +54,22 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     private val onNotificationsChanged = { invalidate(Screen.MESSAGES) }
     private var undoFeatures: List<() -> Unit> = emptyList()
 
+    private val artBg = ImageView(ctx).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        alpha = 0.34f
+        if (Build.VERSION.SDK_INT >= 31) setRenderEffect(RenderEffect.createBlurEffect(48f, 48f, Shader.TileMode.CLAMP))
+    }
+    private val artScrim = View(ctx).apply { setBackgroundColor(0x99070D18.toInt()) }
+    private val onArt: (MediaHub.NowPlaying?) -> Unit = { np ->
+        val bm = np?.art
+        if (bm != null) artBg.setImageBitmap(bm) else artBg.setImageDrawable(null)
+        artBg.visibility = if (bm != null) View.VISIBLE else View.GONE
+    }
+
     init {
         root.addView(Glass.backdrop(ctx))
+        root.addView(artBg, FrameLayout.LayoutParams(-1, -1))
+        root.addView(artScrim, FrameLayout.LayoutParams(-1, -1))
         val row = Glass.hbox(ctx, Gravity.NO_GRAVITY)
         rail.background = Glass.panel(ctx, 30, strong = true)
         rail.setPadding(ctx.dp(6), ctx.dp(16), ctx.dp(6), ctx.dp(14))
@@ -83,6 +102,8 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         root.addView(banner.view, FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(14) })
         NotificationHub.onNew += onBanner
         NotificationHub.onChange += onNotificationsChanged
+        MediaHub.onChange += onArt
+        onArt(MediaHub.current)
         undoFeatures = listOf(CameraScreen.install(this))
         show(Screen.HOME)
     }
