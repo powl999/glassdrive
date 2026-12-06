@@ -43,7 +43,11 @@ object CarAudio {
         if (projection != null) { go(); return }
         pending = go
         if (MapsHost.permitted) {
-            MapsHost.shell("appops set ${service.packageName} PROJECT_MEDIA allow && am start -n ${service.packageName}/app.glassdrive.audio.ProjectionActivity")
+            // An allowed PROJECT_MEDIA appop makes the system auto-grant the projection WITHOUT the
+            // consent dialog — and without "share device audio" (dumpsys media_projection: granted SAO: false),
+            // so nothing reaches the loopback mix and music plays on the phone. Reset to default so the
+            // dialog (with its audio checkbox) shows; the projection then lives for the whole app process.
+            MapsHost.shell("appops set ${service.packageName} PROJECT_MEDIA default && am start -n ${service.packageName}/app.glassdrive.audio.ProjectionActivity")
         } else {
             log("car audio: requesting media-capture consent without Shizuku")
             service.startActivity(Intent(service, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -91,12 +95,25 @@ object CarAudio {
         thread(name = "car-audio") {
             val buf = ByteArray(chunk)
             var dropped = 0
-            while (running) {
-                val n = r.read(buf, 0, buf.size)
-                if (n <= 0) continue
-                attenuate(buf, n)
-                if (!services.sendAudio(sink.channel, SystemClock.elapsedRealtimeNanos() / 1000, buf.copyOf(n)) && ++dropped % 500 == 0)
-                    log("car audio: $dropped chunks dropped")
+            var chunks = 0
+            var signal = false
+            try {
+                while (running) {
+                    val n = r.read(buf, 0, buf.size)
+                    if (n <= 0) continue
+                    // a silent stream reaches the car exactly like a working one; say which one this is
+                    if (!signal) {
+                        chunks++
+                        if (audible(buf, n)) { signal = true; log("car audio: signal after $chunks chunks") }
+                        else if (chunks % 250 == 0) log("car audio: SILENT after $chunks chunks")
+                    }
+                    attenuate(buf, n)
+                    if (!services.sendAudio(sink.channel, SystemClock.elapsedRealtimeNanos() / 1000, buf.copyOf(n)) && ++dropped % 500 == 0)
+                        log("car audio: $dropped chunks dropped")
+                }
+            } catch (e: Exception) {
+                // the session socket closes under us on disconnect; that must not kill the process
+                if (running) log("car audio stopped: $e")
             }
         }
     }
@@ -120,6 +137,12 @@ object CarAudio {
 
     private const val NUMERATOR = 3
     private const val DENOMINATOR = 4
+
+    /** True when the first [length] bytes of 16-bit PCM are anything but digital silence. */
+    internal fun audible(buf: ByteArray, length: Int): Boolean {
+        for (i in 0 until length) if (buf[i] != 0.toByte()) return true
+        return false
+    }
 
     fun stop() {
         running = false
