@@ -60,6 +60,8 @@ object MediaHub {
             lastPackage = it.packageName
             it.registerCallback(callback, main)
         }
+        // a voice search was waiting for a session to show up; run it now
+        pendingSearch?.let { q -> controller?.let { c -> pendingSearch = null; runCatching { c.transportControls.playFromSearch(q, null) } } }
         update(ctx)
     }
 
@@ -128,7 +130,23 @@ object MediaHub {
 
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
-    fun playFromSearch(query: String) { controller?.transportControls?.playFromSearch(query, null) }
+
+    /** A voice search waiting for a media session to come up, run once the session appears. */
+    private var pendingSearch: String? = null
+
+    /**
+     * Voice "spiele X": search the active session, or — if no music app is running yet — launch one
+     * and run the search as soon as its session appears (instead of silently doing nothing).
+     */
+    fun playFromSearch(query: String) {
+        val c = controller
+        if (c != null) { runCatching { c.transportControls.playFromSearch(query, null) }; return }
+        pendingSearch = query
+        appContext?.let { launchApp(it) {} }
+        // give up waiting after ~12 s so we don't fire a stale search into a later session
+        main.postDelayed({ pendingSearch = null }, 12_000)
+    }
+
     val packageName get() = controller?.packageName
 
     /** Music apps that are known to come back with a media session when they are just started. */
