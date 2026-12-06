@@ -54,6 +54,10 @@ class CarDisplay(
             setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000L / config.fps)
             setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
+            // real-time screen mirroring: steady bitrate (no VBR spikes over the AAP link) and the
+            // encoder's low-latency path (no reordering/lookahead buffering) cut end-to-end lag.
+            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+            setInteger(MediaFormat.KEY_LATENCY, 1)
         }
         val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
