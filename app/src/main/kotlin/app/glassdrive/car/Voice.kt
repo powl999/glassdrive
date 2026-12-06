@@ -28,36 +28,57 @@ object Voice {
         onText(text); Speech.say(shell.ctx, "Gesendet: $text")
     }
 
-    /** Pure command parser, returns what it did (also used by tests). */
-    fun handle(shell: CarShell, raw: String): String {
+    /** What a spoken phrase resolves to, before any side effect. Pure, so the grammar is testable. */
+    sealed interface Command {
+        data class Navigate(val dest: String) : Command
+        data class Play(val query: String) : Command
+        data class Reply(val text: String) : Command
+        object ReadMessages : Command
+        object Pause : Command
+        object Next : Command
+        object Previous : Command
+        data class Open(val screen: CarShell.Screen) : Command
+        data class Unknown(val raw: String) : Command
+    }
+
+    /** Pure parser: spoken text -> [Command]. No side effects, no Android. */
+    fun parse(raw: String): Command {
         val t = raw.trim()
         val l = t.lowercase()
         fun after(vararg keys: String) = keys.firstNotNullOfOrNull { k -> Regex("^$k\\s+(.+)$").find(l)?.groupValues?.get(1) }
-        val result = when {
-            after("navigiere (?:zu|nach)", "fahre (?:zu|nach)", "navigation (?:zu|nach)", "route (?:zu|nach)") != null -> {
-                val dest = after("navigiere (?:zu|nach)", "fahre (?:zu|nach)", "navigation (?:zu|nach)", "route (?:zu|nach)")!!
-                shell.navigate(dest); "Navigation nach $dest"
-            }
-            after("spiele", "spiel") != null -> {
-                val q = after("spiele", "spiel")!!
-                MediaHub.playFromSearch(q); shell.show(CarShell.Screen.MUSIC); "Spiele $q"
-            }
-            l.contains("nachrichten") && (l.contains("lies") || l.contains("vorlesen")) -> {
+        after("navigiere (?:zu|nach)", "fahre (?:zu|nach)", "navigation (?:zu|nach)", "route (?:zu|nach)")?.let { return Command.Navigate(it) }
+        after("spiele", "spiel")?.let { return Command.Play(it) }
+        if (l.contains("nachrichten") && (l.contains("lies") || l.contains("vorlesen"))) return Command.ReadMessages
+        after("antworte")?.let { return Command.Reply(it) }
+        if (l.contains("pause") || l.contains("stopp")) return Command.Pause
+        if (l.contains("nächste") || l.contains("weiter")) return Command.Next
+        if (l.contains("vorherige") || l.contains("voriger") || l.contains("zurück")) return Command.Previous
+        CarShell.Screen.entries.firstOrNull { l.contains(it.label.lowercase()) }?.let { return Command.Open(it) }
+        return Command.Unknown(t)
+    }
+
+    /** Parses [raw], runs the command, speaks and returns a short confirmation. */
+    fun handle(shell: CarShell, raw: String): String {
+        val result = when (val c = parse(raw)) {
+            is Command.Navigate -> { shell.navigate(c.dest); "Navigation nach ${c.dest}" }
+            is Command.Play -> { MediaHub.playFromSearch(c.query); shell.show(CarShell.Screen.MUSIC); "Spiele ${c.query}" }
+            is Command.ReadMessages -> {
                 val msgs = NotificationHub.messages().take(3)
                 Speech.say(shell.ctx, if (msgs.isEmpty()) "Keine neuen Nachrichten" else msgs.joinToString(". ") { "${it.title}: ${it.text}" })
                 "Nachrichten vorgelesen"
             }
-            after("antworte") != null -> {
+            is Command.Reply -> {
                 val m = NotificationHub.messages().firstOrNull { it.canReply }
-                val ok = m != null && NotificationHub.reply(shell.ctx, m, after("antworte")!!)
+                val ok = m != null && NotificationHub.reply(shell.ctx, m, c.text)
                 if (ok) "Antwort an ${m!!.title} gesendet" else "Keine Unterhaltung zum Antworten"
             }
-            l.contains("pause") || l.contains("stopp") -> { MediaHub.playPause(); "Pause" }
-            l.contains("nächste") || l.contains("weiter") -> { MediaHub.next(); "Nächster Titel" }
-            else -> CarShell.Screen.entries.firstOrNull { l.contains(it.label.lowercase()) }
-                ?.let { shell.show(it); "Öffne ${it.label}" } ?: "Nicht verstanden: $t"
+            Command.Pause -> { MediaHub.playPause(); "Pause" }
+            Command.Next -> { MediaHub.next(); "Nächster Titel" }
+            Command.Previous -> { MediaHub.previous(); "Vorheriger Titel" }
+            is Command.Open -> { shell.show(c.screen); "Öffne ${c.screen.label}" }
+            is Command.Unknown -> "Nicht verstanden: ${c.raw}"
         }
-        shell.log("voice: '$t' -> $result")
+        shell.log("voice: '${raw.trim()}' -> $result")
         Speech.say(shell.ctx, result)
         return result
     }
