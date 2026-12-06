@@ -101,16 +101,25 @@ object CarAudio {
         }
     }
 
-    private fun attenuate(buf: ByteArray, length: Int) {
+    /**
+     * Scales 16-bit little-endian PCM in place to [NUMERATOR]/[DENOMINATOR] of its level (headroom so
+     * the car mix does not clip). Pure (no Android) so the sample math is unit-tested.
+     */
+    internal fun attenuate(buf: ByteArray, length: Int) {
         var i = 0
         while (i + 1 < length) {
-            val sample = (buf[i].toInt() and 0xff) or (buf[i + 1].toInt() shl 8)
-            val limited = (sample.toShort().toInt() * 3 / 4).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            // mask both bytes to 0xff before combining, else a negative high byte sign-extends into
+            // the upper bits; then read as a signed 16-bit sample
+            val sample = ((buf[i].toInt() and 0xff) or ((buf[i + 1].toInt() and 0xff) shl 8)).toShort().toInt()
+            val limited = (sample * NUMERATOR / DENOMINATOR).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             buf[i] = limited.toByte()
             buf[i + 1] = (limited shr 8).toByte()
             i += 2
         }
     }
+
+    private const val NUMERATOR = 3
+    private const val DENOMINATOR = 4
 
     fun stop() {
         running = false
