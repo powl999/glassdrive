@@ -62,11 +62,26 @@ class MainActivity : Activity() {
         synchronized(CarLinkService.history) { logView.text = CarLinkService.history.joinToString("\n") }
         CarLinkService.listener = { line -> runOnUiThread { logView.append("\n$line") } }
 
-        requestPermissions(arrayOf(
+        val needed = arrayOf(
             Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
-        ), 1)
+        ).filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }.toTypedArray()
+        if (needed.isNotEmpty()) requestPermissions(needed, 1)
+        else startForegroundService(Intent(this, CarLinkService::class.java))
+        ensurePrivilegedGrants()
+    }
+
+    private var privilegedApplied = false
+    private fun ensurePrivilegedGrants() {
+        val m = app.glassdrive.maps.MapsHost
+        if (!m.permitted || privilegedApplied) return
+        privilegedApplied = true
+        val listener = "$packageName/${app.glassdrive.notify.NotificationHub::class.java.name}"
+        val enabled = android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        val cmds = mutableListOf("dumpsys deviceidle whitelist +$packageName")
+        if (listener !in enabled) cmds += "cmd notification allow_listener $listener"
+        m.shell(cmds.joinToString(" && "))
     }
 
     private fun switchAndroidAuto(glassDrive: Boolean) {
@@ -74,7 +89,7 @@ class MainActivity : Activity() {
         val enabled = if (glassDrive) "app.glassdrive" else "com.google.android.projection.gearhead"
         app.glassdrive.maps.MapsHost.shell(packages.joinToString(" && ") { "pm enable $it" })
         app.glassdrive.maps.MapsHost.shell(packages.filter { it != enabled }.joinToString(" && ") { "pm disable-user --user 0 $it" })
-        logView.append("\\nAktiv: $enabled")
+        logView.append("\nAktiv: $enabled")
     }
 
     private fun action(label: String, tint: Int = Glass.TEXT, onClick: () -> Unit): View =
@@ -91,6 +106,7 @@ class MainActivity : Activity() {
         super.onResume()
         val m = app.glassdrive.maps.MapsHost
         if (m.available && !m.permitted && shizukuAsks++ < 2) m.requestPermission()
+        ensurePrivilegedGrants()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -98,7 +114,8 @@ class MainActivity : Activity() {
         if (requestCode == 1 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
             startForegroundService(Intent(this, CarLinkService::class.java))
         } else if (requestCode == 1) {
-            logView.append("\n⚠️ Missing Bluetooth permission")
+            val missing = permissions.zip(grantResults.toList()).filter { it.second != android.content.pm.PackageManager.PERMISSION_GRANTED }.map { it.first.substringAfterLast('.') }
+            logView.append("\n⚠️ Missing permissions: ${missing.joinToString()}")
         }
     }
 

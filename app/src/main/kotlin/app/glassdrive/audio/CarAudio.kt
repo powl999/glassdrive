@@ -13,11 +13,15 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import app.glassdrive.maps.MapsHost
 import app.glassdrive.protocol.AapServices
 import app.glassdrive.protocol.HeadUnit
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+import rikka.shizuku.ShizukuBinderWrapper
+import rikka.shizuku.SystemServiceHelper
 import kotlin.concurrent.thread
 
 /**
@@ -43,16 +47,36 @@ object CarAudio {
         if (projection != null) { go(); return }
         pending = go
         if (MapsHost.permitted) {
-            // An allowed PROJECT_MEDIA appop makes the system auto-grant the projection WITHOUT the
-            // consent dialog — and without "share device audio" (dumpsys media_projection: granted SAO: false),
-            // so nothing reaches the loopback mix and music plays on the phone. Reset to default so the
-            // dialog (with its audio checkbox) shows; the projection then lives for the whole app process.
-            MapsHost.shell("appops set ${service.packageName} PROJECT_MEDIA default && am start -n ${service.packageName}/app.glassdrive.audio.ProjectionActivity")
-        } else {
-            log("car audio: requesting media-capture consent without Shizuku")
-            service.startActivity(Intent(service, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            shizukuProjection(service)?.let { data ->
+                tokenCode = Activity.RESULT_OK
+                tokenData = data
+                manager = service.getSystemService(MediaProjectionManager::class.java)
+                pending = null
+                Handler(Looper.getMainLooper()).post { runCatching { go() }.onFailure { log("car audio start: $it") } }
+                return
+            }
         }
+        log("car audio: requesting media-capture consent")
+        service.startActivity(Intent(service, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /** Create a MediaProjection token via Shizuku (shell holds MANAGE_MEDIA_PROJECTION) without showing the share-screen dialog. */
+    private fun shizukuProjection(ctx: android.content.Context): Intent? = runCatching {
+        HiddenApiBypass.addHiddenApiExemptions("")
+        val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("media_projection"))
+        val stub = Class.forName("android.media.projection.IMediaProjectionManager\$Stub")
+        val mgr = stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+        val mp = mgr.javaClass.getMethod(
+            "createProjection",
+            Int::class.javaPrimitiveType,
+            String::class.java,
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+        ).invoke(mgr, ctx.applicationInfo.uid, ctx.packageName, 0, false, 0) ?: return@runCatching null
+        val mpBinder = mp.javaClass.getMethod("asBinder").invoke(mp) as IBinder
+        Intent().putExtras(Bundle().apply { putBinder("android.media.projection.extra.EXTRA_MEDIA_PROJECTION", mpBinder) })
+    }.onFailure { log("car audio shizuku projection: $it") }.getOrNull()
 
     internal fun granted(activity: Activity, code: Int, data: Intent?) {
         if (code != Activity.RESULT_OK || data == null) { log("car audio: capture not allowed"); pending = null; return }
