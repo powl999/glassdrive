@@ -100,6 +100,24 @@ Each is build-green with unit tests where the logic is pure.
 
 Test suite: 63 unit tests, all green; clean build + APK ok.
 
+## Hardware verification (2026-12-06, box + phone on the PC)
+Full end-to-end session verified with the real dongle: RFCOMM → Wi-Fi join →
+TLS → AAP → **1280×720 H.264 video** (1101 frames, decodes with ffmpeg) + audio
+channel. Car UI renders and streams; frames in `.scratch/live-*.png`.
+
+- **#29** The real start blocker was Android's `NetworkRequestDialogActivity`:
+  a plain `WifiNetworkSpecifier` pops *"connect to AutoKit-7548?"* on **every**
+  drive, and its first scan is often empty (*"No devices found"* → *Try again*).
+  Now joins silently via Shizuku `cmd wifi connect-network` first; falls back
+  to the dialog when Shizuku isn't permitted.
+- **Audio capture is silent without Shizuku**: `car audio: capture not allowed` —
+  the MediaProjection consent dialog goes unanswered. With Shizuku it is granted
+  via `appops set PROJECT_MEDIA allow` (dialog-free).
+- **Everything gated on one thing:** the Shizuku permission for GlassDrive
+  (`permitted=false` on the test phone). It unlocks #29 (silent Wi-Fi), #18
+  (screensaver fix), audio capture, and app projection (Melo/Spotify on their
+  own display). Grant it in the Shizuku app on the phone.
+
 ## Rust?
 Not warranted yet. The hottest path (#1) is a one-line Kotlin logic fix, not a
 language problem. Rust via NDK would only pay off for frame/protocol crunching
