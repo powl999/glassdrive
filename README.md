@@ -6,7 +6,7 @@ The phone speaks wireless Android Auto (AAP) to the car's Carlinkit dongle. Inst
 projection, the dongle shows GlassDrive's own car screen, which is rendered on the phone and
 streamed as H.264. Touch comes back from the car.
 
-## Status (2026-12-03)
+## Status (2026-12-06)
 
 | Milestone | State | Doc |
 |---|---|---|
@@ -15,10 +15,14 @@ streamed as H.264. Touch comes back from the car.
 | M2 car UI: home grid, split layout, messages, notification centre, 8 s banner, voice, now playing | works (preview + dongle) | `docs/m1-video.md` (M2 section) |
 | M3 speed cameras (OSM, Germany offline) | works (simulated drive) | `docs/m3-blitzer.md` |
 | M5 Melo hosted via the Car App Library | works with a Melo test build; needs Melo branch `glassdrive-host` merged | `docs/m5-melo-host.md` |
-| M6 Google Maps on a virtual display | feasible via Shizuku, **waiting for your go** | `docs/maps-feasibility.md` |
+| M6 phone apps (Maps, Melo, Spotify) on virtual displays | works via Shizuku; the apps keep running with the phone screen off. **Open:** their pane stays black while the phone is locked | `docs/FINDINGS.md` |
 
-Not done yet: car audio over AAP (music and voice currently play wherever the phone routes them),
-the HU microphone, and Maps (M6).
+Needs Shizuku, running and granted to GlassDrive, for the virtual displays, the
+silent Wi-Fi join and audio capture.
+
+Not done yet: car audio in the car (audio capture runs on the phone, but
+playback in the car was still silent or buggy in tests), the HU microphone, and
+apps on the car screen while the phone is locked (see M6 above).
 
 ## Layout
 
