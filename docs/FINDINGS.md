@@ -51,6 +51,34 @@ Ranked by expected win. H = needs hardware to measure, L = logic/static.
 - AAP reconnect timing, Wi-Fi join latency (`CarLinkService`): needs dongle.
 - Car audio over AAP, HU mic, Maps (M6): per README, not done / waiting.
 
+## Session 2 — shipped (PRs #1–#11, all merged to main)
+
+Each is build-green with unit tests where the logic is pure.
+
+- **#1** Blitzer warning dedup + heading gate (km/h not m/s) + stage-downgrade;
+  cut the per-frame full redraw; eased keyframe interval. (findings above)
+- **#2** Blitzer distance rounded to *nearest*, never floored (99 m was shown
+  as "90 m" — understated a safety distance). Pure `CameraMath.roundDistance`.
+- **#3** `InboxScreens.ago` clamps future/clock-skewed timestamps; injectable
+  clock + `AgoTest`.
+- **#4** Incoming calls were dropped when the notification was `FLAG_ONGOING`
+  (returned before the call-category check). Extracted pure
+  `NotificationHub.shouldShow` + `NotificationFilterTest`.
+- **#5** Voice: pure `parse(raw): Command` grammar (`VoiceParseTest`) + new
+  `vorherige/voriger/zurück` → previous track (MediaHub already supported it).
+- **#6** `Glass.pressable` built a `GradientDrawable` on every touch; build the
+  rest/pressed states once per view.
+- **#7** `CameraWarner.post` leaked the Overpass connection (no `disconnect()`,
+  error stream never drained). try/finally + drain.
+- **#8** Bench host (`carlink_host.py`): close `audio.pcm`, stop leaking the
+  cmd-file handle, drop dead vars.
+- **#9** Viewer (`headunit_viewer.py`): reused one canvas item instead of
+  `create_image` every frame (was leaking Tk items for the whole session).
+- **#10** Bench drag fix: viewer appends touch events, host claims the cmd file
+  atomically — fast drags no longer lose the `down`/intermediate `move`s.
+- **#11** Encoder: `KEY_BITRATE_MODE=CBR` + `KEY_LATENCY=1` for lower
+  real-time video lag. **Verify latency on dongle.**
+
 ## Rust?
 Not warranted yet. The hottest path (#1) is a one-line Kotlin logic fix, not a
 language problem. Rust via NDK would only pay off for frame/protocol crunching
