@@ -46,11 +46,52 @@ object MapsHost {
 
     fun requestPermission() { if (available && !permitted) runCatching { Shizuku.requestPermission(REQUEST) } }
 
+    private var awakeHeld = false
+    private var savedScreensaver: String? = null
+
+    /**
+     * Keep projected apps (Melo, Spotify, Maps) alive when the phone screen turns off. Without this
+     * the virtual display follows the phone into sleep and the system paints the screensaver (Dream)
+     * where the app should be. We disable the screensaver and pin the device "stay on" for the
+     * session, both restored in [restorePower]. Needs Shizuku shell rights.
+     */
+    private fun keepAwake() {
+        if (awakeHeld || !permitted) return
+        awakeHeld = true
+        shell("settings get secure screensaver_enabled") { out ->
+            savedScreensaver = out.trim().lines().lastOrNull()?.takeIf { it == "0" || it == "1" }
+            // 0 = off: no Dream can replace the app display while the phone screen is off
+            shell("settings put secure screensaver_enabled 0")
+            // keep the device awake on any power source so the virtual displays stay on
+            shell("svc power stayon true")
+        }
+    }
+
+    private fun restorePower() {
+        if (!awakeHeld) return
+        awakeHeld = false
+        shell("svc power stayon false")
+        shell("settings put secure screensaver_enabled ${savedScreensaver ?: "1"}")
+    }
+
+    /**
+     * Undo [keepAwake] unconditionally after a crash mid-drive left the screensaver disabled and the
+     * device pinned on. Called on service start; safe when nothing was changed. Needs [log] set and
+     * Shizuku permission, so the service passes them in.
+     */
+    fun restorePowerOnStart(log: (String) -> Unit) {
+        this.log = log
+        if (!permitted) return
+        shell("svc power stayon false")
+        shell("settings put secure screensaver_enabled 1")
+    }
+
     /** A car view for [pkg] got a surface: show that app's display on it (create + launch once). */
     fun attach(ctx: Context, pkg: String, surface: Surface, w: Int, h: Int, dpi: Int, log: (String) -> Unit): Boolean {
         this.log = log
         log("Shizuku: available=$available permitted=$permitted uid=${runCatching { Shizuku.getUid() }.getOrDefault(-1)}")
         if (!permitted) return false
+        keepAwake()
         val d = displays[pkg]
         if (d == null) {
             val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
@@ -117,7 +158,7 @@ object MapsHost {
 
     fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
 
-    fun release() { displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear() }
+    fun release() { restorePower(); displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear() }
 
     /** Runs a shell command with Shizuku's shell rights (newProcess is hidden in API 13, still there). */
     fun shell(cmd: String, onDone: (String) -> Unit = {}) = thread(name = "app-shell") {

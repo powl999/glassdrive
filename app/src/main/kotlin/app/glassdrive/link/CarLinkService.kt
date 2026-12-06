@@ -58,6 +58,7 @@ class CarLinkService : Service() {
             running = true
             logFile = java.io.File(filesDir, "glassdrive.log").also { if (it.length() > 2_000_000) it.delete() }
             app.glassdrive.audio.CarAudio.restorePhone(this) // after a crash mid-drive
+            app.glassdrive.maps.MapsHost.restorePowerOnStart(::log) // re-enable screensaver if a crash left it off
             thread(name = "car-link") { listenLoop() }
             thread(name = "dhu-link") { dhuLoop() }
         }
