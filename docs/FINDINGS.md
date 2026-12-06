@@ -113,10 +113,19 @@ channel. Car UI renders and streams; frames in `.scratch/live-*.png`.
 - **Audio capture is silent without Shizuku**: `car audio: capture not allowed` —
   the MediaProjection consent dialog goes unanswered. With Shizuku it is granted
   via `appops set PROJECT_MEDIA allow` (dialog-free).
-- **Everything gated on one thing:** the Shizuku permission for GlassDrive
-  (`permitted=false` on the test phone). It unlocks #29 (silent Wi-Fi), #18
-  (screensaver fix), audio capture, and app projection (Melo/Spotify on their
-  own display). Grant it in the Shizuku app on the phone.
+- **#31** The Shizuku permission was only reachable via a hidden button, so it
+  stayed ungranted and every session hit the dialog paths. Now asked on start.
+- **Verified with Shizuku granted (the "allow all the time" prompt):**
+  - Wi-Fi joined silently (`cmd wifi connect-network`), no `NetworkRequestDialog`.
+  - `appops set PROJECT_MEDIA allow` → **no screen-share dialog** (the *"share
+    screen: this app or whole screen"* consent; Google's Android Auto skips it
+    because it is privileged). Audio capture runs: 150 chunks / 3.3 MB PCM.
+  - **#18** `screensaver_enabled 1→0` + `stayon true` while an app is projected
+    (Maps came up on virtual display 138, `alive`), restored to `1`/`false` on
+    session close.
+  - 500 video frames per 75 s bench run, ffmpeg-decodable.
+- Still open: audio content was silence in the bench run because nothing was
+  playing; needs a real Melo/Spotify playback test.
 
 ## Rust?
 Not warranted yet. The hottest path (#1) is a one-line Kotlin logic fix, not a
