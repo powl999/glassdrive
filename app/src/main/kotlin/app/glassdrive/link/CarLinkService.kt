@@ -107,7 +107,8 @@ class CarLinkService : Service() {
                 }
             }
             // back off while the head unit keeps dropping us, so the phone is not reconnecting nonstop
-            delay = if (System.currentTimeMillis() - lastGoodSession < 120_000) 5000 else minOf(delay * 2, 30_000)
+            val recentGood = System.currentTimeMillis() - lastGoodSession < RECENT_SESSION_MS
+            delay = nextReconnectDelay(recentGood, delay)
             Thread.sleep(delay)
         }
     }
@@ -297,6 +298,15 @@ class CarLinkService : Service() {
         const val ACTION_STOP = "app.glassdrive.STOP"
         const val DHU_PORT = 5277
         private const val TAG = "GlassDrive"
+        const val RECENT_SESSION_MS = 120_000L
+
+        /**
+         * Delay before the next reconnect attempt. After a recent good session a short fixed wait
+         * (the head unit just blipped); otherwise exponential backoff capped at 30 s so a head unit
+         * that keeps refusing us is not hammered. Pure, so the schedule is unit-tested.
+         */
+        fun nextReconnectDelay(recentGoodSession: Boolean, currentDelay: Long): Long =
+            if (recentGoodSession) 5_000L else minOf(currentDelay * 2, 30_000L)
         val history = ArrayList<String>()
         var listener: ((String) -> Unit)? = null
 
