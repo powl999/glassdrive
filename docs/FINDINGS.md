@@ -78,6 +78,12 @@ Each is build-green with unit tests where the logic is pure.
   atomically — fast drags no longer lose the `down`/intermediate `move`s.
 - **#11** Encoder: `KEY_BITRATE_MODE=CBR` + `KEY_LATENCY=1` for lower
   real-time video lag. **Verify latency on dongle.**
+- **#13** Tapping a call banner opened the messages inbox; now fires the
+  call's own intent (or nothing) instead.
+- **#14** Messages screen was cached and never refreshed on background
+  notification changes (nothing subscribed to `onChange`). Now invalidated.
+- **#15** Reconnect backoff extracted as pure, tested `nextReconnectDelay`.
+- **#16** `IconPack.normalize` deduped (was a fresh Regex per app icon).
 
 ## Rust?
 Not warranted yet. The hottest path (#1) is a one-line Kotlin logic fix, not a
