@@ -151,18 +151,25 @@ def main():
     while time.time() < end and not stop.is_set():
         # test control: write "tap X Y" (pixels) into DIR/cmd to touch the car screen
         if os.path.exists(cmd_file):
-            with open(cmd_file) as cf:
-                cmd_lines = cf.read().splitlines()
-            for line in cmd_lines:
-                parts = line.split()
-                if len(parts) == 3 and parts[0] in {"tap", "down", "move", "up"}:
-                    x, y = int(parts[1]) * 10000 // a.width, int(parts[2]) * 10000 // a.height
-                    actions = {"tap": (TOUCH_DOWN, TOUCH_UP), "down": (TOUCH_DOWN,), "move": (TOUCH_MOVE,), "up": (TOUCH_UP,)}[parts[0]]
-                    for action in actions:
-                        d.send(T_TOUCH, struct.pack("<4I", action, x, y, 0))
-                        if parts[0] == "tap": time.sleep(0.08)
-                    say(f"{parts[0]} {parts[1]} {parts[2]}")
-            os.remove(cmd_file)
+            # claim the file atomically so appends from the viewer during a drag are not lost
+            taken = cmd_file + ".taken"
+            try:
+                os.replace(cmd_file, taken)
+            except OSError:
+                taken = None
+            if taken:
+                with open(taken) as cf:
+                    cmd_lines = cf.read().splitlines()
+                os.remove(taken)
+                for line in cmd_lines:
+                    parts = line.split()
+                    if len(parts) == 3 and parts[0] in {"tap", "down", "move", "up"}:
+                        x, y = int(parts[1]) * 10000 // a.width, int(parts[2]) * 10000 // a.height
+                        actions = {"tap": (TOUCH_DOWN, TOUCH_UP), "down": (TOUCH_DOWN,), "move": (TOUCH_MOVE,), "up": (TOUCH_UP,)}[parts[0]]
+                        for action in actions:
+                            d.send(T_TOUCH, struct.pack("<4I", action, x, y, 0))
+                            if parts[0] == "tap": time.sleep(0.08)
+                        say(f"{parts[0]} {parts[1]} {parts[2]}")
         try:
             mtype, p = d.recv()
         except usb.core.USBTimeoutError:
