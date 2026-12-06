@@ -46,6 +46,8 @@ object MapsHost {
     private val started = HashSet<String>()
     private val detached = HashSet<String>()
     private val recoveryAttempts = HashMap<String, Int>()
+    private var virtualDevice: Any? = null
+    private var assocId: Int? = null
     private val directActivities = mapOf(
         "com.whatsapp" to "com.whatsapp/.home.ui.HomeActivity",
         MAPS to "$MAPS/com.google.android.maps.MapsActivity",
@@ -79,8 +81,77 @@ object MapsHost {
      * owns it, so our own windows may not go there ([app.glassdrive.car.CarDisplay] makes its own);
      * see [displayFlags] for why it survives the phone sleeping.
      */
-    fun createAppDisplay(ctx: Context, name: String, w: Int, h: Int, dpi: Int, surface: Surface): VirtualDisplay =
-        shellDisplayManager(ctx).createVirtualDisplay(name, w, h, dpi, surface, displayFlags(true))
+    fun createAppDisplay(ctx: Context, name: String, w: Int, h: Int, dpi: Int, surface: Surface): VirtualDisplay {
+        ensureVirtualDevice(ctx)?.let { vd ->
+            runCatching {
+                val cfg = android.hardware.display.VirtualDisplayConfig.Builder(name, w, h, dpi)
+                    .setSurface(surface)
+                    .setFlags(displayFlags(true))
+                    .build()
+                return vd.javaClass.getMethod(
+                    "createVirtualDisplay",
+                    android.hardware.display.VirtualDisplayConfig::class.java,
+                    java.util.concurrent.Executor::class.java,
+                    VirtualDisplay.Callback::class.java,
+                ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as VirtualDisplay
+            }.onFailure { log("virtual device display fallback: $it") }
+        }
+        return shellDisplayManager(ctx).createVirtualDisplay(name, w, h, dpi, surface, displayFlags(true))
+    }
+
+    /**
+     * Creates a Companion-backed VirtualDevice with LOCK_STATE_ALWAYS_UNLOCKED (1) so app displays
+     * stay ON and unlocked even when the phone screen is off and keyguard is locked (like Android Auto).
+     */
+    private fun ensureVirtualDevice(ctx: Context): Any? {
+        virtualDevice?.let { return it }
+        if (android.os.Build.VERSION.SDK_INT < 34) return null
+        return runCatching {
+            HiddenApiBypass.addHiddenApiExemptions("")
+            val id = ensureAssocId() ?: return null
+            val attr = android.content.AttributionSource.Builder(2000).setPackageName("com.android.shell").build()
+            val shellCtx = object : android.content.ContextWrapper(ctx) {
+                override fun getPackageName() = "com.android.shell"
+                override fun getOpPackageName() = "com.android.shell"
+                override fun getAttributionSource() = attr
+                override fun getApplicationContext() = this
+            }
+            val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("virtualdevice"))
+            val mgr = Class.forName("android.companion.virtual.IVirtualDeviceManager\$Stub")
+                .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            val vdmCls = Class.forName("android.companion.virtual.VirtualDeviceManager")
+            val ctor = vdmCls.getDeclaredConstructor(Class.forName("android.companion.virtual.IVirtualDeviceManager"), Context::class.java)
+                .apply { isAccessible = true }
+            val vdm = ctor.newInstance(mgr, shellCtx)
+            val pb = Class.forName("android.companion.virtual.VirtualDeviceParams\$Builder").getConstructor().newInstance()
+            pb.javaClass.getMethod("setLockState", Int::class.javaPrimitiveType).invoke(pb, 1)
+            pb.javaClass.getMethod("setName", String::class.java).invoke(pb, "GlassDriveVD")
+            val params = pb.javaClass.getMethod("build").invoke(pb)
+            vdmCls.getMethod("createVirtualDevice", Int::class.javaPrimitiveType, Class.forName("android.companion.virtual.VirtualDeviceParams"))
+                .invoke(vdm, id, params)
+                ?.also { vd ->
+                    val internal = vd.javaClass.getDeclaredField("mVirtualDeviceInternal").apply { isAccessible = true }.get(vd)
+                    val ivdField = internal.javaClass.getDeclaredField("mVirtualDevice").apply { isAccessible = true }
+                    val rawIvd = ivdField.get(internal) as android.os.IInterface
+                    runCatching {
+                        val wrappedIvd = Class.forName("android.companion.virtual.IVirtualDevice\$Stub")
+                            .getMethod("asInterface", IBinder::class.java)
+                            .invoke(null, ShizukuBinderWrapper(rawIvd.asBinder()))
+                        ivdField.set(internal, wrappedIvd)
+                    }.onFailure { log("virtual device binder wrap skipped: $it") }
+                    virtualDevice = vd
+                    log("virtual device created (assoc=$id)")
+                }
+        }.onFailure { log("virtual device unavailable: ${it.cause ?: it}") }.getOrNull()
+    }
+
+    private fun ensureAssocId(): Int? {
+        assocId?.let { return it }
+        val pat = Regex("""Association\{mId=(\d+),.*?mPackageName='com\.android\.shell'.*?COMPANION_DEVICE_APP_STREAMING""")
+        pat.find(shellSync("cmd companiondevice list 0"))?.groupValues?.get(1)?.toIntOrNull()?.let { assocId = it; return it }
+        val out = shellSync("cmd companiondevice associate 0 com.android.shell 02:00:00:00:00:42 android.app.role.COMPANION_DEVICE_APP_STREAMING")
+        return Regex("""mId=(\d+)""").find(out)?.groupValues?.get(1)?.toIntOrNull()?.also { assocId = it }
+    }
 
     /** Virtual display owned by us, for our own windows (the car UI's Presentation); see [displayFlags]. */
     fun createDisplay(ctx: Context, name: String, w: Int, h: Int, dpi: Int, surface: Surface): VirtualDisplay =
@@ -191,19 +262,24 @@ object MapsHost {
     fun release() {
         watchdogs.values.forEach(main::removeCallbacks); watchdogs.clear(); lastRecovery.clear(); lastLaunch.clear()
         displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear()
+        runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
     }
+
+    /** Runs a shell command synchronously with Shizuku's shell rights. */
+    private fun shellSync(cmd: String): String = runCatching {
+        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
+        p.waitFor()
+        out
+    }.onFailure { log("shellSync failed: $it") }.getOrDefault("")
 
     /** Runs a shell command with Shizuku's shell rights (newProcess is hidden in API 13, still there). */
     fun shell(cmd: String, onDone: (String) -> Unit = {}) = thread(name = "app-shell") {
-        runCatching {
-            val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-            m.isAccessible = true
-            val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-            val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
-            p.waitFor()
-            log("shell: $cmd -> ${out.trim().lines().lastOrNull() ?: ""}")
-            onDone(out)
-        }.onFailure { log("shell failed: $it") }
+        val out = shellSync(cmd)
+        log("shell: $cmd -> ${out.trim().lines().lastOrNull() ?: ""}")
+        onDone(out)
     }
 
     /** Re-targets a touch from the car view to [pkg]'s display and injects it with shell rights. */
