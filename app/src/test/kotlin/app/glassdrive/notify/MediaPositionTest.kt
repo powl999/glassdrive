@@ -31,4 +31,12 @@ class MediaPositionTest {
     @Test fun clampsNegativePositions() {
         assertEquals(0, hub.livePosition(-5, 0, false, 10))
     }
+
+    @Test fun formatsTrackTime() {
+        assertEquals("0:00", hub.clockText(0))
+        assertEquals("0:05", hub.clockText(5_000))
+        assertEquals("1:23", hub.clockText(83_000))
+        assertEquals("1:02:03", hub.clockText(3_723_000))
+        assertEquals("0:00", hub.clockText(-1_000))   // negatives clamp
+    }
 }

@@ -82,7 +82,19 @@ object NowPlayingCard {
         return root
     }
 
-    private class Parts(val art: ImageView, val title: TextView, val artist: TextView, val play: Glass.Icon, val app: TextView?, val progress: ProgressBar? = null)
+    private class Parts(val art: ImageView, val title: TextView, val artist: TextView, val play: Glass.Icon, val app: TextView?, val progress: ProgressBar? = null, val elapsed: TextView? = null, val remaining: TextView? = null)
+
+    /** Elapsed-left / remaining-right time row shown under a progress bar. */
+    private fun timeRow(ctx: android.content.Context): Triple<View, TextView, TextView> {
+        val elapsed = Glass.text(ctx, "0:00", 12f, Glass.TEXT_DIM)
+        val remaining = Glass.text(ctx, "", 12f, Glass.TEXT_DIM).apply { gravity = Gravity.END }
+        val row = Glass.hbox(ctx).apply {
+            addView(elapsed)
+            addView(View(ctx), Glass.lp(0, 0, 1f))
+            addView(remaining)
+        }
+        return Triple(row, elapsed, remaining)
+    }
 
     fun mini(shell: CarShell): View = build(shell, full = false)
     fun full(shell: CarShell): View = build(shell, full = true)
@@ -107,7 +119,8 @@ object NowPlayingCard {
             progressTintList = android.content.res.ColorStateList.valueOf(Glass.PINK)
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
         } else null
-        val parts = Parts(art, title, artist, play, app, progress)
+        val (timeRow, elapsed, remaining) = if (full) timeRow(ctx) else Triple(View(ctx), null, null)
+        val parts = Parts(art, title, artist, play, app, progress, elapsed, remaining)
 
         val root: View = if (full) Glass.hbox(ctx, Gravity.CENTER).apply {
             setPadding(ctx.dp(30), ctx.dp(24), ctx.dp(30), ctx.dp(24))
@@ -116,6 +129,7 @@ object NowPlayingCard {
                 setPadding(ctx.dp(36), 0, 0, 0)
                 addView(app); addView(title.apply { setPadding(0, ctx.dp(8), 0, 0) }); addView(artist.apply { setPadding(0, ctx.dp(8), 0, 0) })
                 addView(progress, Glass.lp(Glass.MATCH, ctx.dp(6)).apply { topMargin = ctx.dp(18) })
+                addView(timeRow, Glass.lp(Glass.MATCH, Glass.WRAP).apply { topMargin = ctx.dp(6) })
                 addView(Glass.hbox(ctx).apply {
                     setPadding(0, ctx.dp(28), 0, 0)
                     addView(control(shell, R.drawable.ic_prev, true) { MediaHub.previous() }, Glass.lp(ctx.dp(96), ctx.dp(96)))
@@ -152,8 +166,11 @@ object NowPlayingCard {
         p.play.set(if (np?.playing == true) R.drawable.ic_pause else R.drawable.ic_play)
         p.app?.text = np?.app ?: ""
         val duration = np?.durationMs ?: 0
-        p.progress?.progress = if (duration > 0) ((np?.positionMs ?: 0) * 1000 / duration).toInt().coerceIn(0, 1000) else 0
+        val position = (np?.positionMs ?: 0).coerceIn(0, if (duration > 0) duration else Long.MAX_VALUE)
+        p.progress?.progress = if (duration > 0) (position * 1000 / duration).toInt().coerceIn(0, 1000) else 0
         p.progress?.visibility = if (duration > 0) View.VISIBLE else View.INVISIBLE
+        p.elapsed?.text = if (duration > 0) MediaHub.clockText(position) else ""
+        p.remaining?.text = if (duration > 0) "-" + MediaHub.clockText(duration - position) else ""
         if (np?.art != null) p.art.setImageBitmap(np.art) else { p.art.setImageDrawable(null) }
     }
 }
