@@ -9,6 +9,10 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.net.Uri
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
@@ -26,6 +30,12 @@ import kotlin.concurrent.thread
 object MapsHost {
     const val MAPS = "com.google.android.apps.maps"
     private const val REQUEST = 4711
+    private const val WATCHDOG_MS = 3_000L
+
+    private val main = Handler(Looper.getMainLooper())
+    private val watchdogs = HashMap<String, Runnable>()
+    private val lastRecovery = HashMap<String, Long>()
+    private val lastLaunch = HashMap<String, Long>()
 
     private val displays = HashMap<String, VirtualDisplay>()
     private val started = HashSet<String>()
@@ -86,25 +96,63 @@ object MapsHost {
         shell("settings put secure screensaver_enabled 1")
     }
 
+    /** True once a display had to be created the plain way, i.e. one that sleeps with the phone. */
+    private var plainDisplays = false
+
+    /**
+     * Virtual display whose apps keep running while the phone is off or locked. Only shell may ask
+     * for that (ADD_TRUSTED_DISPLAY and friends), so with Shizuku the display is created through a
+     * DisplayManager whose calls carry the shell identity; its owner is then com.android.shell.
+     * A plain display sleeps with the phone, which [keepAwake] has to ward off instead.
+     */
+    fun createDisplay(ctx: Context, name: String, w: Int, h: Int, dpi: Int, surface: Surface): VirtualDisplay {
+        val base = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+        // Hidden API 34+ flags: TRUSTED + OWN_DISPLAY_GROUP + ALWAYS_UNLOCKED ignore the phone's
+        // sleep and keyguard; DESTROY_CONTENT_ON_REMOVAL ends the apps instead of moving them to
+        // the phone screen once the display goes away.
+        val free = base or (1 shl 8) or (1 shl 10) or (1 shl 11) or (1 shl 12)
+        val vd = if (permitted) try {
+            shellDisplayManager(ctx).createVirtualDisplay(name, w, h, dpi, surface, free)
+        } catch (e: Exception) { log("free display denied for $name: $e"); null } else null
+        if (vd == null) { plainDisplays = true; keepAwake() }
+        return vd ?: ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay(name, w, h, dpi, surface, base)
+    }
+
+    /** A DisplayManager bound to the display service through Shizuku, attributing calls to shell. */
+    private fun shellDisplayManager(ctx: Context): DisplayManager {
+        HiddenApiBypass.addHiddenApiExemptions("")
+        val stub = Class.forName("android.hardware.display.IDisplayManager\$Stub")
+        val service = stub.getMethod("asInterface", IBinder::class.java).invoke(null, ShizukuBinderWrapper(SystemServiceHelper.getSystemService("display")))
+        val global = Class.forName("android.hardware.display.DisplayManagerGlobal")
+            .getDeclaredConstructors().single { it.parameterTypes.size == 1 }
+            .apply { isAccessible = true }.newInstance(service)
+        val shell = object : android.content.ContextWrapper(ctx) {
+            override fun getPackageName() = "com.android.shell"
+            override fun getOpPackageName() = "com.android.shell"
+        }
+        val dm = DisplayManager::class.java.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(shell)
+        DisplayManager::class.java.getDeclaredField("mGlobal").apply { isAccessible = true }.set(dm, global)
+        return dm
+    }
+
     /** A car view for [pkg] got a surface: show that app's display on it (create + launch once). */
     fun attach(ctx: Context, pkg: String, surface: Surface, w: Int, h: Int, dpi: Int, log: (String) -> Unit): Boolean {
         this.log = log
         log("Shizuku: available=$available permitted=$permitted uid=${runCatching { Shizuku.getUid() }.getOrDefault(-1)}")
         if (!permitted) return false
-        keepAwake()
         val d = displays[pkg]
         if (d == null) {
-            val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
-            val vd = ctx.getSystemService(DisplayManager::class.java).createVirtualDisplay("GlassDrive $pkg", w, h, dpi, surface, flags)
+            val vd = createDisplay(ctx, "GlassDrive $pkg", w, h, dpi, surface)
             displays[pkg] = vd
-            log("app display ${vd.display.displayId} for $pkg ${w}x$h flags=0x${flags.toString(16)}")
+            log("app display ${vd.display.displayId} for $pkg ${w}x$h")
             setLocalIme(vd.display.displayId)
         } else {
             d.resize(w, h, dpi); d.surface = surface
         }
         if (started.add(pkg)) launch(ctx, pkg, null) else if (detached.remove(pkg)) ensureRunning(ctx, pkg)
+        startWatchdog(ctx, pkg)
         return true
     }
 
@@ -114,6 +162,7 @@ object MapsHost {
     fun launch(ctx: Context, pkg: String, dest: String?) {
         val id = displays[pkg]?.display?.displayId ?: return
         val target = targetFor(ctx, pkg, dest) ?: return
+        lastLaunch[pkg] = SystemClock.elapsedRealtime()
         // CLEAR_TASK recreates stale tasks that remain paused after the phone screen/dream changes.
         shell("am force-stop $pkg; am start --display $id -f 0x10008000 $target")
     }
@@ -121,6 +170,7 @@ object MapsHost {
     /** Same launch from our own uid, which owns the (private) display; shell rights are only a fallback. */
     fun launchLocal(ctx: Context, pkg: String, dest: String? = null) {
         val id = displays[pkg]?.display?.displayId ?: return
+        lastLaunch[pkg] = SystemClock.elapsedRealtime()
         val intent = when {
             dest != null -> Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(dest))).setPackage(pkg)
             pkg in directActivities -> Intent().setComponent(ComponentName.unflattenFromString(directActivities[pkg]!!)!!)
@@ -138,15 +188,42 @@ object MapsHost {
         launch(ctx, pkg, null)
     }
 
+    /** Every [WATCHDOG_MS] while [pkg] is projected: a stopped task means a black pane, so relaunch. */
+    private fun startWatchdog(ctx: Context, pkg: String) {
+        watchdogs.remove(pkg)?.let(main::removeCallbacks)
+        val tick = object : Runnable {
+            override fun run() {
+                if (pkg !in started) return
+                ensureRunning(ctx, pkg)
+                main.postDelayed(this, WATCHDOG_MS)
+            }
+        }
+        watchdogs[pkg] = tick
+        main.postDelayed(tick, WATCHDOG_MS)
+    }
+
+    /**
+     * The phone screen turning off leaves the app's task on its display but STOPPED: a black pane the
+     * driver cannot fix. Relaunch it, backing off 5 s → 30 s between tries and never giving up; the
+     * counter resets once the app is resumed again.
+     */
     fun ensureRunning(ctx: Context, pkg: String) {
         val id = displays[pkg]?.display?.displayId ?: return
-        // Screen-off can make a virtual display OFF without removing its task. Recover once, then stop.
-        shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{ok=1} END{exit !ok}' && echo alive || echo down") { out ->
-            if (out.trim() != "down") { recoveryAttempts[pkg] = 0; return@shell }
+        // A display that sleeps with the phone stops its apps; relaunching cannot change that.
+        if (plainDisplays && !ctx.getSystemService(PowerManager::class.java).isInteractive) return
+        // First `state=` line after the package's task line: RESUMED/PAUSED is fine, STOPPED or absent is black.
+        shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{p=1} f&&p&&/state=/{print; exit}'") { out ->
+            val state = out.trim()
+            val now = SystemClock.elapsedRealtime()
+            // INITIALIZING is a launch in progress; only count it as black when it no longer progresses.
+            val starting = state.contains("INITIALIZING") && now - (lastLaunch[pkg] ?: 0) < 10_000
+            if (starting || state.contains("RESUMED") || state.contains("PAUSED")) { recoveryAttempts[pkg] = 0; return@shell }
+            if (now - (lastRecovery[pkg] ?: 0) < 5_000L * minOf(recoveryAttempts[pkg] ?: 1, 6)) return@shell
+            lastRecovery[pkg] = now
             val attempt = (recoveryAttempts[pkg] ?: 0) + 1
             recoveryAttempts[pkg] = attempt
-            log("app recovery: pkg=$pkg display=$id task=missing attempt=$attempt")
-            if (attempt <= 1) launchLocal(ctx, pkg) else log("app recovery stopped: pkg=$pkg display=$id reason=bounded")
+            log("app recovery: pkg=$pkg display=$id state=${state.ifBlank { "missing" }} attempt=$attempt")
+            launchLocal(ctx, pkg)
         }
     }
 
@@ -158,7 +235,11 @@ object MapsHost {
 
     fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
 
-    fun release() { restorePower(); displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear() }
+    fun release() {
+        restorePower()
+        watchdogs.values.forEach(main::removeCallbacks); watchdogs.clear(); lastRecovery.clear(); lastLaunch.clear()
+        displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear()
+    }
 
     /** Runs a shell command with Shizuku's shell rights (newProcess is hidden in API 13, still there). */
     fun shell(cmd: String, onDone: (String) -> Unit = {}) = thread(name = "app-shell") {

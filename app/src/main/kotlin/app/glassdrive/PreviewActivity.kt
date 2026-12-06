@@ -3,10 +3,12 @@ package app.glassdrive
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.window.OnBackInvokedDispatcher
 import app.glassdrive.car.CarShell
 import app.glassdrive.car.Voice
 import app.glassdrive.link.CarLinkService
@@ -35,6 +37,7 @@ class PreviewActivity : Activity() {
         val carCtx = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply { densityDpi = 160 })
         val s = CarShell(carCtx, CarLinkService::log)
         shell = s
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { s.handleBack() }
         val frame = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 val w = r - l; val h = b - t
@@ -60,6 +63,12 @@ class PreviewActivity : Activity() {
         val run = { handle(target, i) }
         if (target === shell) run() else target.root.post(run)
     }
+
+    // System back belongs to the car UI (e.g. an open app), not to the preview window: otherwise
+    // one press closes the preview. targetSdk 36 routes back through OnBackInvokedDispatcher only;
+    // older systems still call onBackPressed.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { shell?.handleBack() }
 
     override fun onDestroy() { shell?.dispose(); shell = null; super.onDestroy() }
 
