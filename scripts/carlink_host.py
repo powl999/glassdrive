@@ -145,15 +145,15 @@ def main():
     audio = open(os.path.join(a.out, "audio.pcm"), "wb")
     audio_n = 0
     audio_bytes = 0
-    video_acks = 0
-    last_audio = time.time()
     last_frame_req = time.time()
     end = time.time() + a.seconds
     cmd_file = os.path.join(a.out, "cmd")
     while time.time() < end and not stop.is_set():
         # test control: write "tap X Y" (pixels) into DIR/cmd to touch the car screen
         if os.path.exists(cmd_file):
-            for line in open(cmd_file).read().splitlines():
+            with open(cmd_file) as cf:
+                cmd_lines = cf.read().splitlines()
+            for line in cmd_lines:
                 parts = line.split()
                 if len(parts) == 3 and parts[0] in {"tap", "down", "move", "up"}:
                     x, y = int(parts[1]) * 10000 // a.width, int(parts[2]) * 10000 // a.height
@@ -187,7 +187,6 @@ def main():
                 audio.flush()
                 audio_n += 1
                 audio_bytes += len(p) - 12
-                last_audio = time.time()
                 if audio_n == 1 or audio_n % 500 == 0:
                     say(f"Audio type={struct.unpack('<I', p[:4])[0]} chunks={audio_n} bytes={audio_bytes}")
         elif mtype in (T_COMMAND, T_PHASE, T_PLUGGED, T_UNPLUGGED, T_OPEN) and len(p) >= 4:
@@ -196,8 +195,9 @@ def main():
             txt = p.decode("utf-8", "replace") if p and all(32 <= c < 127 or c in (0, 10, 13) for c in p) else p[:64].hex()
             say(f"{name} len={len(p)} {txt.strip(chr(0))}")
     stop.set()
-    say(f"done, {frames} video frames")
+    say(f"done, {frames} video frames, {audio_n} audio chunks")
     video.close()
+    audio.close()
     log.close()
 
 
