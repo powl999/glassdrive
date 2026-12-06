@@ -55,10 +55,9 @@ class NotificationHub : NotificationListenerService() {
 
     private fun add(sbn: StatusBarNotification, announce: Boolean) {
         val n = sbn.notification
-        if (sbn.packageName == packageName || n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val e = n.extras
         val isCall = n.category == Notification.CATEGORY_CALL
+        if (!shouldShow(sbn.packageName, packageName, n.flags, isCall)) return
         val title = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE)
             ?: if (isCall) "Anruf" else return
         val messages = Notification.MessagingStyle.Message.getMessagesFromBundleArray(e.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Parcelable::class.java))
@@ -95,6 +94,18 @@ class NotificationHub : NotificationListenerService() {
         val onChange = LinkedHashSet<() -> Unit>()
         /** Called on the main thread for a fresh notification worth a banner. */
         val onNew = LinkedHashSet<(Item) -> Unit>()
+
+        /**
+         * Whether a posted notification belongs on the car screen. Drops our own notifications and
+         * group summaries always, and ongoing notifications — *except* an ongoing incoming call,
+         * which must still reach the call banner. Pure so it can be unit-tested.
+         */
+        fun shouldShow(pkg: String, ownPkg: String, flags: Int, isCall: Boolean): Boolean {
+            if (pkg == ownPkg) return false
+            if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+            if (flags and Notification.FLAG_ONGOING_EVENT != 0 && !isCall) return false
+            return true
+        }
 
         fun component(ctx: Context) = ComponentName(ctx, NotificationHub::class.java)
         fun all(): List<Item> = synchronized(items) { items.sortedByDescending { it.time } }
