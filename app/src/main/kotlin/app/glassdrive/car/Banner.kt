@@ -100,6 +100,9 @@ class Banner(private val shell: CarShell) {
     private fun open() {
         val it = item ?: run { dismiss(); alertTarget?.let(shell::show); return }
         dismiss()
+        // a call banner is acted on via its Annehmen/Ablehnen buttons; tapping it should not
+        // jump to the messages inbox. Fire the call's own intent if it has one, else do nothing.
+        if (it.isCall) { runCatching { it.contentIntent?.send() }; return }
         if (it.isMessage) InboxScreens.selected = it.key
         shell.show(CarShell.Screen.MESSAGES)
     }
