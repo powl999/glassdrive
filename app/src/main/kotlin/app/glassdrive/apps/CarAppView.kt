@@ -12,11 +12,16 @@ import android.view.View
 import android.widget.FrameLayout
 
 /** Shows a hosted car app (Melo) inside the car UI: a SurfaceView it draws on, gestures go back to it. */
-class CarAppView(ctx: Context, private val host: CarAppHost, private val fallback: () -> View) : FrameLayout(ctx) {
+class CarAppView(
+    ctx: Context,
+    private val host: CarAppHost,
+    private val keepAlive: Boolean = false,
+    private val fallback: () -> View,
+) : FrameLayout(ctx) {
 
     private val surfaceView = SurfaceView(ctx)
     private var fallenBack = false
-    private var ready = false
+    private var ready = host.connected
     private var pendingSurface: Triple<Surface, Pair<Int, Int>, Int>? = null
     private val pushSurface = Runnable {
         val (surface, size, dpi) = pendingSurface ?: return@Runnable
@@ -24,7 +29,7 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
         if (!fallenBack) host.surfaceAvailable(surface, size.first, size.second, dpi)
     }
     private val watchdog = Runnable {
-        if (!ready && !fallenBack) host.onFailed?.invoke("timeout: no template or surface")
+        if (!ready && !host.connected && !fallenBack) host.onFailed?.invoke("timeout: no template or surface")
     }
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
@@ -40,7 +45,7 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
             override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
                 pendingSurface = Triple(h.surface, w to hgt, resources.displayMetrics.densityDpi)
                 removeCallbacks(pushSurface)
-                postDelayed(pushSurface, 120)
+                postDelayed(pushSurface, 32)
             }
             override fun surfaceDestroyed(h: SurfaceHolder) {
                 removeCallbacks(pushSurface)
@@ -75,9 +80,11 @@ class CarAppView(ctx: Context, private val host: CarAppHost, private val fallbac
 
     override fun onDetachedFromWindow() {
         removeCallbacks(watchdog)
-        host.onReady = null
-        host.onFailed = null
-        host.disconnect()
+        if (!keepAlive) {
+            host.onReady = null
+            host.onFailed = null
+            host.disconnect()
+        }
         super.onDetachedFromWindow()
     }
 

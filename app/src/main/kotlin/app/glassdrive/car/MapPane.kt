@@ -46,12 +46,16 @@ class MapPane(private val shell: CarShell) : FrameLayout(shell.ctx) {
         addView(expandOverlay, LayoutParams(-1, -1))
         switcher.setPadding(ctx.dp(4), ctx.dp(4), ctx.dp(4), ctx.dp(4))
         switcher.background = Glass.overlay(ctx, 26)
-        addView(switcher, LayoutParams(Glass.WRAP, Glass.WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.dp(10), ctx.dp(10), 0) })
+        addView(switcher, LayoutParams(Glass.WRAP, Glass.WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(ctx.dp(10), 0, 0, ctx.dp(10)) })
         load()
     }
 
     fun select(pkg: String) {
         if (pkg == source) {
+            if (pkg == BLITZER) {
+                if (host?.connected != true) load()
+                return
+            }
             if (MapsHost.permitted) MapsHost.relaunch(ctx, pkg)
             load(); return
         }
@@ -115,16 +119,12 @@ class MapPane(private val shell: CarShell) : FrameLayout(shell.ctx) {
                 shell.log("blitzer failed: $reason (attempt $n)")
                 b.post {
                     if (source != BLITZER || !b.isAttachedToWindow) return@post
-                    if (n <= 2) {
-                        b.postDelayed({ if (source == BLITZER && b.isAttachedToWindow) load() }, 2000)
-                    } else {
-                        shell.log("blitzer fallback: restoring Google Maps")
-                        select(MapsHost.MAPS)
-                    }
+                    val delay = minOf(1500L * n, 5000L)
+                    b.postDelayed({ if (source == BLITZER && b.isAttachedToWindow) load() }, delay)
                 }
             }
             b.removeAllViews()
-            b.addView(CarAppView(ctx, h) {
+            b.addView(CarAppView(ctx, h, keepAlive = true) {
                 Glass.vbox(ctx, Gravity.CENTER).apply {
                     addView(Glass.text(ctx, "Blitzer neu verbinden...", 20f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER })
                     addView(Glass.text(ctx, "Tippen für Neuversuch", 15f, Glass.TEXT_DIM).apply { gravity = Gravity.CENTER; setPadding(0, ctx.dp(10), 0, 0) })
