@@ -50,6 +50,22 @@ object CameraMath {
         return when { d <= close -> 2; d <= early -> 1; else -> 0 }
     }
 
+    /** What we last told the driver about: which camera, at which stage. */
+    data class Announced(val camId: Long, val stage: Int)
+
+    /**
+     * Pure announcement rule. Announce the camera [id] at [stage] only when the stage increased
+     * for the same camera, or it is a different camera than [prev]. Returns the new state to keep
+     * (null when there is nothing ahead, so re-approaching the same camera later warns again).
+     * [prev] == null means "nothing announced yet".
+     */
+    fun nextAnnounce(prev: Announced?, id: Long?, stage: Int): Pair<Boolean, Announced?> = when {
+        id == null || stage == 0 -> false to null
+        prev == null || prev.camId != id -> true to Announced(id, stage)
+        stage > prev.stage -> true to Announced(id, stage)
+        else -> false to prev   // same camera, same or lower stage: stay quiet, keep the peak
+    }
+
     /** Download tiles are 0.25° squares; only tile corners ever leave the phone, never the position. */
     const val TILE = 0.25
     fun tileOf(lat: Double, lon: Double) = Pair(floor(lat / TILE).toInt(), floor(lon / TILE).toInt())
