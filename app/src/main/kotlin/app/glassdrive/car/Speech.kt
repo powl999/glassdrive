@@ -12,8 +12,10 @@ object Speech {
     // cap the pre-init backlog so a missing/failed TTS engine can't make say() grow it forever
     private const val MAX_PENDING = 8
 
-    fun say(ctx: Context, text: String) {
-        if (ready) { speak(text); return }
+    /** [urgent] (e.g. a speed-camera warning) cuts in front of queued speech instead of waiting. */
+    fun say(ctx: Context, text: String, urgent: Boolean = false) {
+        if (ready) { speak(text, urgent); return }
+        if (urgent) pending.clear()
         pending += text
         while (pending.size > MAX_PENDING) pending.removeAt(0)
         if (tts == null) {
@@ -23,14 +25,15 @@ object Speech {
                 if (ready) {
                     val de = tts!!.setLanguage(Locale.GERMAN)
                     if (de == TextToSpeech.LANG_MISSING_DATA || de == TextToSpeech.LANG_NOT_SUPPORTED) tts!!.setLanguage(Locale.getDefault())
-                    pending.forEach(::speak); pending.clear()
+                    pending.forEach { speak(it, urgent = false) }; pending.clear()
                 }
             }
             tts = runCatching { TextToSpeech(app, init, "com.google.android.tts") }.getOrElse { TextToSpeech(app, init) }
         }
     }
 
-    private fun speak(text: String) { tts?.speak(text, TextToSpeech.QUEUE_ADD, null, text.hashCode().toString()) }
+    private fun speak(text: String, urgent: Boolean) =
+        tts?.speak(text, if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, text.hashCode().toString())
 
     fun stop() { tts?.stop() }
 }
