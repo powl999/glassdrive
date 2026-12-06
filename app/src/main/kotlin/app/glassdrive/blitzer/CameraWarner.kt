@@ -170,10 +170,17 @@ object CameraWarner {
 
     private fun post(endpoint: String, q: String, readTimeout: Int = 40000): String {
         val c = URL(endpoint).openConnection() as HttpURLConnection
-        c.connectTimeout = 15000; c.readTimeout = readTimeout; c.requestMethod = "POST"; c.doOutput = true
-        c.setRequestProperty("User-Agent", "GlassDrive/0.1")
-        c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
-        if (c.responseCode != 200) throw java.io.IOException("$endpoint HTTP ${c.responseCode}")
-        return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        try {
+            c.connectTimeout = 15000; c.readTimeout = readTimeout; c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("User-Agent", "GlassDrive/0.1")
+            c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
+            if (c.responseCode != 200) {
+                runCatching { c.errorStream?.use { it.readBytes() } }   // drain so the socket can be reused
+                throw java.io.IOException("$endpoint HTTP ${c.responseCode}")
+            }
+            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        } finally {
+            c.disconnect()
+        }
     }
 }
