@@ -226,7 +226,10 @@ class CarLinkService : Service() {
             }
             override fun onKey(keycode: Int, down: Boolean, longPress: Boolean) {
                 log("key $keycode down=$down")
-                if (down && keycode == android.view.KeyEvent.KEYCODE_BACK) shell?.showLauncher()
+                // honour the screen's registered back handler (e.g. an open app), on the main thread;
+                // handleBack falls back to the launcher when nothing is registered
+                if (down && keycode == android.view.KeyEvent.KEYCODE_BACK)
+                    android.os.Handler(mainLooper).post { shell?.handleBack() }
             }
             override fun onSensor(type: Int, data: ByteArray) { log("sensor $type: ${data.toHex()}") }
         })
