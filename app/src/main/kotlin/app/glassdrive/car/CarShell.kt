@@ -44,6 +44,9 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         if (SettingsScreen.enabled(ctx, SettingsScreen.BANNERS)) banner.show(item)
         if (item.isMessage && SettingsScreen.enabled(ctx, SettingsScreen.READ_ALOUD)) Speech.say(ctx, "${item.title} schreibt: ${item.text}")
     }
+    // the messages screen is cached; rebuild it when notifications change in the background so
+    // returning to it never shows a stale list
+    private val onNotificationsChanged = { invalidate(Screen.MESSAGES) }
     private var undoFeatures: List<() -> Unit> = emptyList()
 
     init {
@@ -78,6 +81,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
         root.addView(row)
         root.addView(banner.view, FrameLayout.LayoutParams(ctx.dp(620), Glass.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(14) })
         NotificationHub.onNew += onBanner
+        NotificationHub.onChange += onNotificationsChanged
         undoFeatures = listOf(CameraScreen.install(this))
         show(Screen.HOME)
     }
@@ -150,6 +154,7 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     fun dispose() {
         NotificationHub.onNew -= onBanner
+        NotificationHub.onChange -= onNotificationsChanged
         banner.dispose()
         undoFeatures.forEach { it() }
         appHosts.forEach { it.disconnect() }
