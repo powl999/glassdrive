@@ -80,11 +80,6 @@ object Glass {
             includeFontPadding = false
         }
 
-    fun glyph(ctx: Context, g: String, size: Float, tint: Int) = text(ctx, g, size, tint).apply {
-        gravity = Gravity.CENTER
-        setShadowLayer(ctx.dp(14).toFloat(), 0f, 0f, tint)
-    }
-
     /** Tinted vector icon. */
     class Icon(ctx: Context, res: Int, val sizeDp: Number, tint: Int) : FrameLayout(ctx) {
         private val img = android.widget.ImageView(ctx)
