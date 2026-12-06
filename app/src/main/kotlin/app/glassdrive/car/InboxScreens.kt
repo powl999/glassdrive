@@ -87,8 +87,8 @@ object InboxScreens {
         Glass.pressable(this, 18, onClick = onClick)
     }
 
-    fun ago(t: Long): String {
-        val min = (System.currentTimeMillis() - t) / 60_000
+    fun ago(t: Long, now: Long = System.currentTimeMillis()): String {
+        val min = ((now - t) / 60_000).coerceAtLeast(0)   // clamp future times / clock skew
         return when {
             min < 1 -> "gerade eben"
             min < 60 -> "vor $min Min."
