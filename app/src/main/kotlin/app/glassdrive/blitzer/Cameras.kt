@@ -50,6 +50,15 @@ object CameraMath {
         return when { d <= close -> 2; d <= early -> 1; else -> 0 }
     }
 
+    /**
+     * Distance for display/speech, rounded to the *nearest* readable step (10 m under 100 m, else
+     * 50 m). Rounding up-or-nearest, never floor: a safety warning must not understate the distance.
+     */
+    fun roundDistance(d: Int): Int {
+        val step = if (d < 100) 10 else 50
+        return ((d + step / 2) / step) * step
+    }
+
     /** What we last told the driver about: which camera, at which stage. */
     data class Announced(val camId: Long, val stage: Int)
 

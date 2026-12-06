@@ -68,6 +68,15 @@ class CameraMathTest {
         assertTrue(CameraMath.nextAnnounce(s1, 2L, 1).first)   // a new camera id warns at any stage
     }
 
+    @Test fun roundsDistanceToNearestNeverDown() {
+        assertEquals(50, CameraMath.roundDistance(50))
+        assertEquals(50, CameraMath.roundDistance(47))   // nearest 10 under 100
+        assertEquals(100, CameraMath.roundDistance(96))  // not floored to 90
+        assertEquals(150, CameraMath.roundDistance(140)) // nearest 50 at/over 100
+        assertEquals(1500, CameraMath.roundDistance(1480))
+        assertEquals(0, CameraMath.roundDistance(0))
+    }
+
     @Test fun parsesOverpass() {
         val json = """{"elements":[{"type":"node","id":7,"lat":52.1,"lon":13.2,"tags":{"highway":"speed_camera","maxspeed":"50 mph","direction":"NE"}},{"type":"node","id":8,"lat":52.2,"lon":13.3}]}"""
         val c = CameraMath.parseOverpass(json)

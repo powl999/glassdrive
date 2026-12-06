@@ -26,7 +26,7 @@ object CameraScreen {
         return { CameraWarner.onWarn -= warn }
     }
 
-    private fun round(d: Int) = if (d >= 100) d / 50 * 50 else d / 10 * 10
+    private fun round(d: Int) = app.glassdrive.blitzer.CameraMath.roundDistance(d)
 
     fun view(shell: CarShell): View {
         val ctx = shell.ctx
