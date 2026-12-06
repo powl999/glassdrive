@@ -98,12 +98,15 @@ def main():
         if not stop.is_set():
             root.after(33, draw)
 
+    cmd_lock = threading.Lock()
+
     def send_touch(kind, event):
         x = max(0, min(a.width - 1, round(event.x / a.scale)))
         y = max(0, min(a.height - 1, round(event.y / a.scale)))
-        tmp = cmd.with_suffix(".tmp")
-        tmp.write_text(f"{kind} {x} {y}\n")
-        os.replace(tmp, cmd)
+        # append (don't overwrite): during a drag the host must see every down/move/up in order,
+        # not just whichever event happened to be last when it polled
+        with cmd_lock, open(cmd, "a") as f:
+            f.write(f"{kind} {x} {y}\n")
 
     canvas.bind("<ButtonPress-1>", lambda e: send_touch("down", e))
     canvas.bind("<B1-Motion>", lambda e: send_touch("move", e))
