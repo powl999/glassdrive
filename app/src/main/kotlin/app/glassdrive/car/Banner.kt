@@ -20,16 +20,28 @@ class Banner(private val shell: CarShell) {
     private var item: NotificationHub.Item? = null
     private val hide = Runnable { dismiss() }
 
-    val view: View = Glass.hbox(ctx).apply {
+    /** Thin bar at the bottom of the banner that drains over its lifetime, so it reads as temporary. */
+    private val countdown = View(ctx).apply { setBackgroundColor(Glass.withAlpha(Glass.TEXT, 0xB0)) }
+
+    private val content: View = Glass.hbox(ctx).apply {
         setPadding(ctx.dp(18), ctx.dp(14), ctx.dp(18), ctx.dp(14))
-        background = Glass.overlay(ctx, 28)
-        elevation = ctx.dp(12).toFloat()
         addView(glyph, Glass.lp(ctx.dp(52), ctx.dp(52)))
         addView(Glass.vbox(ctx).apply {
             setPadding(ctx.dp(12), 0, ctx.dp(8), 0)
             addView(title); addView(body.apply { setPadding(0, ctx.dp(4), 0, 0) })
         }, Glass.lp(0, Glass.WRAP, 1f))
         addView(actions)
+    }
+
+    val view: View = Glass.vbox(ctx).apply {
+        background = Glass.overlay(ctx, 28)
+        clipToOutline = true
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, ctx.dp(28).toFloat())
+        }
+        elevation = ctx.dp(12).toFloat()
+        addView(content, Glass.lp(Glass.MATCH, Glass.WRAP))
+        addView(countdown, Glass.lp(Glass.MATCH, ctx.dp(3)))
         visibility = View.GONE
         setOnClickListener { open() }
     }
@@ -71,6 +83,10 @@ class Banner(private val shell: CarShell) {
             view.translationY = -ctx.dp(140).toFloat(); view.alpha = 0f
             view.animate().translationY(0f).alpha(1f).setDuration(260).start()
         }
+        // drain the countdown bar from full to empty over the banner's life
+        countdown.animate().cancel()
+        countdown.scaleX = 1f; countdown.pivotX = 0f
+        countdown.animate().scaleX(0f).setDuration(BANNER_MS).setInterpolator(android.view.animation.LinearInterpolator()).start()
         main.postDelayed(hide, BANNER_MS)
     }
 
@@ -90,6 +106,7 @@ class Banner(private val shell: CarShell) {
 
     fun dismiss() {
         main.removeCallbacks(hide)
+        countdown.animate().cancel()
         view.animate().translationY(-ctx.dp(140).toFloat()).alpha(0f).setDuration(220)
             .withEndAction { view.visibility = View.GONE }.start()
     }
