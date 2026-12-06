@@ -84,11 +84,17 @@ def main():
         finally:
             tail.terminate(); ff.terminate()
 
+    item = [None]
+
     def draw():
         if latest[0] is not None:
             image = ImageTk.PhotoImage(latest[0])
             canvas.image = image
-            canvas.create_image(0, 0, image=image, anchor="nw")
+            # reuse one canvas item; create_image every frame would leak items forever
+            if item[0] is None:
+                item[0] = canvas.create_image(0, 0, image=image, anchor="nw")
+            else:
+                canvas.itemconfig(item[0], image=image)
         if not stop.is_set():
             root.after(33, draw)
 
