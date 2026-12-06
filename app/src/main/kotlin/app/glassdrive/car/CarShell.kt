@@ -56,10 +56,10 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
 
     private val artBg = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        alpha = 0.34f
-        if (Build.VERSION.SDK_INT >= 31) setRenderEffect(RenderEffect.createBlurEffect(48f, 48f, Shader.TileMode.CLAMP))
+        alpha = 0.72f
+        if (Build.VERSION.SDK_INT >= 31) setRenderEffect(RenderEffect.createBlurEffect(36f, 36f, Shader.TileMode.CLAMP))
     }
-    private val artScrim = View(ctx).apply { setBackgroundColor(0x99070D18.toInt()) }
+    private val artScrim = View(ctx).apply { setBackgroundColor(0x55070D18.toInt()) }
     private val onArt: (MediaHub.NowPlaying?) -> Unit = { np ->
         val bm = np?.art
         if (bm != null) artBg.setImageBitmap(bm) else artBg.setImageDrawable(null)

@@ -17,9 +17,10 @@ class MapsView(
     private val fallback: () -> View,
 ) : FrameLayout(ctx) {
     private val surfaceView = SurfaceView(ctx)
-    private var live = false
+    @Volatile private var live = false
     private var lastW = 0
     private var lastH = 0
+    private val main = Handler(Looper.getMainLooper())
 
     init {
         addView(surfaceView, LayoutParams(-1, -1))
@@ -31,9 +32,14 @@ class MapsView(
                 lastW = w; lastH = hgt
                 log("map surface: $pkg ${w}x${hgt}${if (resized) " resize" else ""}")
                 val carDpi = if (w < 500) 210 else 240
-                live = MapsHost.attach(context, pkg, h.surface, w, hgt, carDpi, log)
-                if (live) postDelayed({ if (live) MapsHost.ensureRunning(context, pkg) }, 800)
-                else post { if (!live) { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) } }
+                Thread({
+                    val ok = MapsHost.attach(context, pkg, h.surface, w, hgt, carDpi, log)
+                    main.post {
+                        live = ok
+                        if (ok) postDelayed({ if (live) MapsHost.ensureRunning(context, pkg) }, 800)
+                        else { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
+                    }
+                }, "map-attach").start()
             }
             override fun surfaceDestroyed(h: SurfaceHolder) { live = false; MapsHost.detach(pkg) }
         })

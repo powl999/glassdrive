@@ -87,17 +87,26 @@ object MapsHost {
             .setFlags(displayFlags(true))
             .build()
         fun tryCreate(vd: Any): VirtualDisplay? = runCatching {
-            vd.javaClass.getMethod(
+            val d = vd.javaClass.getMethod(
                 "createVirtualDisplay",
                 android.hardware.display.VirtualDisplayConfig::class.java,
                 java.util.concurrent.Executor::class.java,
                 VirtualDisplay.Callback::class.java,
-            ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as VirtualDisplay
+            ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as? VirtualDisplay
+            if (d != null) return@runCatching d
+            // Java wrapper may return null in app process; find the created display by name.
+            val dm = ctx.getSystemService(DisplayManager::class.java)
+            dm.displays.firstOrNull { it.name == name }?.let { found ->
+                log("virtual device display found by name: ${found.displayId}")
+                // Wrap as a no-op VirtualDisplay holder isn't possible; return null and let caller use display id via shell DM.
+                null
+            }
+            null
         }.onFailure { t -> log("virtual device display fallback: ${t.cause ?: t}"); log((t.cause ?: t).stackTraceToString().lineSequence().take(4).joinToString(" | ")) }.getOrNull()
 
-        ensureVirtualDevice(ctx, wrapBinder = false)?.let { tryCreate(it) }?.let { return it }
-        runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
         ensureVirtualDevice(ctx, wrapBinder = true)?.let { tryCreate(it) }?.let { return it }
+        runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
+        ensureVirtualDevice(ctx, wrapBinder = false)?.let { tryCreate(it) }?.let { return it }
         runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
         return shellDisplayManager(ctx).createVirtualDisplay(name, w, h, dpi, surface, displayFlags(true))
     }
@@ -255,12 +264,12 @@ object MapsHost {
             if (starting || state.contains("RESUMED") || state.contains("PAUSED")) {
                 recoveryAttempts[pkg] = 0; return@shell
             }
-            if (now - (lastRecovery[pkg] ?: 0) < 5_000L * minOf(recoveryAttempts[pkg] ?: 1, 6)) return@shell
+            if (now - (lastRecovery[pkg] ?: 0) < 8_000L * minOf(recoveryAttempts[pkg] ?: 1, 6)) return@shell
             lastRecovery[pkg] = now
             val attempt = (recoveryAttempts[pkg] ?: 0) + 1
             recoveryAttempts[pkg] = attempt
             log("app recovery: pkg=$pkg display=$id state=${state.ifBlank { "missing" }} attempt=$attempt")
-            launch(ctx, pkg, null)
+            if (attempt <= 1) show(ctx, pkg, null) else launch(ctx, pkg, null)
         }
     }
 
