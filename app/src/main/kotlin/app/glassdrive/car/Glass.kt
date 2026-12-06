@@ -17,18 +17,14 @@ import android.widget.TextView
 object Glass {
     const val TEXT = 0xF2FFFFFF.toInt()
     const val TEXT_DIM = 0x99FFFFFF.toInt()
-    const val STROKE = 0x4DFFFFFF
     const val BLUE = 0xFF5AC8FA.toInt()
     const val PINK = 0xFFFF6B9A.toInt()
     const val GREEN = 0xFF4CD964.toInt()
     const val YELLOW = 0xFFFFCC00.toInt()
     const val ORANGE = 0xFFFF9500.toInt()
     const val RED = 0xFFFF453A.toInt()
-    const val GREY = 0xFFB0B8C8.toInt()
 
     fun Context.dp(v: Number): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
-
-    const val CARD = 0x5E282246.toInt()
 
     /** Frosted liquid-glass card with a bright top-lit rim; [tint] colours it (art placeholders). */
     fun panel(ctx: Context, radius: Int = 26, strong: Boolean = false, tint: Int = Color.WHITE) = (
