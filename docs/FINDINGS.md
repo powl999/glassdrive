@@ -9,23 +9,27 @@ note to verify on the dongle later.
 
 Ranked by expected win. H = needs hardware to measure, L = logic/static.
 
-1. **[L] Full-tree invalidate every frame.** `CarDisplay.tick` calls
+1. **[DONE] Full-tree invalidate every frame.** `CarDisplay.tick` called
    `decorView.invalidate()` at `fps` Hz, forcing a complete re-draw +
-   re-encode of a 1080p surface even when nothing moved. This is the single
-   biggest CPU/GPU/encoder waste. Fix: only invalidate when the UI is dirty;
-   let `KEY_REPEAT_PREVIOUS_FRAME_AFTER` (already set) resend the last frame
-   when idle. Expect large battery/heat/latency win. (verify fps on dongle)
+   re-encode of a 1080p surface even when nothing moved — the single biggest
+   CPU/GPU/encoder waste. Now: a pre-draw listener records real UI draws, and
+   the tick forces a redraw only as a 1 Hz heartbeat when the UI drew nothing
+   (~30x fewer forced full redraws at 30 fps). `KEY_REPEAT_PREVIOUS_FRAME_AFTER`
+   keeps the stream alive meanwhile. **Verify on dongle:** that the HU does not
+   drop the session while static; if it does, lower `HEARTBEAT_MS`.
 
-2. **[H] Keyframe every 1 s.** `KEY_I_FRAME_INTERVAL = 1` emits a full I-frame
-   each second — big bitrate spikes, more to encode and send. 2–5 s is plenty
-   for a cabin screen; we still force a keyframe on focus regain / drop
-   (`keyFrame()`), so recovery stays fast.
+2. **[DONE] Keyframe every 1 s.** `KEY_I_FRAME_INTERVAL` 1 -> 2 s: fewer
+   bitrate spikes. Focus regain / dropped frame still forces a sync frame via
+   `keyFrame()`, so recovery stays instant.
 
-3. **[L] Per-frame allocations in `drain`.** `ByteArray(info.size)` + copy for
-   every frame. Reuse a buffer; send a view/slice. Minor vs. #1 but free.
+3. **[skipped] Per-frame allocations in `drain`.** `ByteArray(info.size)` +
+   copy per frame. A reuse buffer helps only when frames are the same size;
+   `sendVideoFrame` copies immediately so it is safe, but the win is marginal
+   next to #1 and added branching. Revisit only if profiling on hardware shows
+   GC pressure here.
 
-4. **[L] Touch dispatch allocates arrays per event** (`props`, `coords`,
-   `toTypedArray`). Hot during a swipe. Pre-size / reuse.
+4. **[DONE] Touch dispatch allocation.** Replaced `map{}.toTypedArray()`
+   (two passes + boxed list) with directly-sized arrays, one pass per event.
 
 ## Blitzer (speed cameras) — bugs
 

@@ -34,6 +34,8 @@ class CarDisplay(
     private var presentation: Presentation? = null
     @Volatile private var running = false
     private var downTime = 0L
+    /** Set by a pre-draw listener whenever the UI actually drew a frame of its own. */
+    @Volatile private var drewSinceTick = false
 
     val width get() = config.width
     val height get() = config.height
@@ -70,6 +72,9 @@ class CarDisplay(
             p.setContentView(content(p.context))
             p.show()
             presentation = p
+            // The UI redraws itself when something changes (clock, banner, media, map). Note each
+            // real draw so the heartbeat below only forces a redraw when the UI has gone quiet.
+            p.window?.decorView?.viewTreeObserver?.addOnPreDrawListener { drewSinceTick = true; true }
             main.post(tick)
         }
         thread(name = "car-encoder") { drain(c) }
@@ -77,14 +82,17 @@ class CarDisplay(
     }
 
     /**
-     * The head unit drops the session when video stops, and the encoder only emits frames for new
-     * input, so the UI is redrawn at the stream's frame rate even when nothing changes.
+     * Keeps the video stream alive. The encoder resends the previous frame on its own (see
+     * KEY_REPEAT_PREVIOUS_FRAME_AFTER), and the UI invalidates itself whenever anything changes, so
+     * we only force a redraw as a slow heartbeat when the UI has drawn nothing since the last tick.
+     * This avoids re-drawing and re-encoding the whole screen at the frame rate while it is static.
      */
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
-            presentation?.window?.decorView?.invalidate()
-            main.postDelayed(this, 1000L / config.fps)
+            if (!drewSinceTick) presentation?.window?.decorView?.invalidate()
+            drewSinceTick = false
+            main.postDelayed(this, HEARTBEAT_MS)
         }
     }
 
@@ -125,10 +133,10 @@ class CarDisplay(
         main.post {
             val now = SystemClock.uptimeMillis()
             if (action == MotionEvent.ACTION_DOWN) downTime = now
-            val props = pointers.map { MotionEvent.PointerProperties().apply { id = it.first; toolType = MotionEvent.TOOL_TYPE_FINGER } }
-            val coords = pointers.map { MotionEvent.PointerCoords().apply { x = it.second * sx; y = it.third * sy; pressure = 1f; size = 1f } }
+            val props = Array(pointers.size) { MotionEvent.PointerProperties().apply { id = pointers[it].first; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val coords = Array(pointers.size) { MotionEvent.PointerCoords().apply { x = pointers[it].second * sx; y = pointers[it].third * sy; pressure = 1f; size = 1f } }
             val a = if (action == 5 || action == 6) action or (actionIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT) else action
-            val ev = MotionEvent.obtain(downTime, now, a, pointers.size, props.toTypedArray(), coords.toTypedArray(),
+            val ev = MotionEvent.obtain(downTime, now, a, pointers.size, props, coords,
                 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
             presentation?.window?.decorView?.dispatchTouchEvent(ev)
             ev.recycle()
@@ -146,5 +154,11 @@ class CarDisplay(
         runCatching { display?.release() }
         runCatching { codec?.stop(); codec?.release() }
         display = null; codec = null
+    }
+
+    private companion object {
+        // Forced-redraw heartbeat when the UI is idle. Far slower than the frame rate; the encoder
+        // resends frames meanwhile, so the stream stays alive without re-drawing a static screen.
+        const val HEARTBEAT_MS = 1000L
     }
 }
