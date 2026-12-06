@@ -9,10 +9,13 @@ object Speech {
     private var tts: TextToSpeech? = null
     private var ready = false
     private val pending = ArrayList<String>()
+    // cap the pre-init backlog so a missing/failed TTS engine can't make say() grow it forever
+    private const val MAX_PENDING = 8
 
     fun say(ctx: Context, text: String) {
         if (ready) { speak(text); return }
         pending += text
+        while (pending.size > MAX_PENDING) pending.removeAt(0)
         if (tts == null) {
             val app = ctx.applicationContext
             val init = TextToSpeech.OnInitListener { status ->
