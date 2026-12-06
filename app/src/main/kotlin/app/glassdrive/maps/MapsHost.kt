@@ -117,7 +117,10 @@ object MapsHost {
         } else {
             d.resize(w, h, dpi); d.surface = surface
         }
-        if (started.add(pkg)) launch(ctx, pkg, null) else if (detached.remove(pkg)) ensureRunning(ctx, pkg)
+        val first = started.add(pkg)
+        val wasDetached = detached.remove(pkg)
+        if (first) launch(ctx, pkg, null) else ensureRunning(ctx, pkg)
+        if (wasDetached) log("app reattached: $pkg")
         startWatchdog(ctx, pkg)
         return true
     }

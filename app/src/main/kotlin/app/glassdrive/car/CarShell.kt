@@ -52,8 +52,9 @@ class CarShell(val ctx: Context, val log: (String) -> Unit = {}) {
     init {
         root.addView(Glass.backdrop(ctx))
         val row = Glass.hbox(ctx, Gravity.NO_GRAVITY)
-        rail.background = Glass.panel(ctx, 28)
-        rail.setPadding(ctx.dp(6), ctx.dp(14), ctx.dp(6), ctx.dp(14))
+        rail.background = Glass.panel(ctx, 30, strong = true)
+        rail.setPadding(ctx.dp(6), ctx.dp(16), ctx.dp(6), ctx.dp(14))
+        rail.elevation = ctx.dp(10).toFloat()
         rail.addView(Glass.vbox(ctx, Gravity.CENTER_HORIZONTAL).apply {
             setPadding(ctx.dp(4), ctx.dp(4), ctx.dp(4), ctx.dp(4))
             addView(TextClock(ctx).apply {

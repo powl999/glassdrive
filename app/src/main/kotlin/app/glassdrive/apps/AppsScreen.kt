@@ -86,11 +86,12 @@ object AppsScreen {
             }, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply { width = 0 })
         }
         return FrameLayout(ctx).apply {
-            addView(ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(g) }, FrameLayout.LayoutParams(-1, -1))
+            addView(ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(g) }, FrameLayout.LayoutParams(-1, -1))
             addView(Glass.icon(ctx, R.drawable.ic_prev, 24f, Glass.TEXT).apply {
                 contentDescription = "Zurück"
                 Glass.pressable(this, 24) { shell.show(CarShell.Screen.HOME) }
             }, FrameLayout.LayoutParams(ctx.dp(56), ctx.dp(56), Gravity.TOP or Gravity.START).apply { setMargins(ctx.dp(16), ctx.dp(12), 0, 0) })
+            addView(Glass.text(ctx, "Apps", 30f, light = true).apply { setPadding(0, ctx.dp(2), 0, 0) }, FrameLayout.LayoutParams(Glass.WRAP, Glass.WRAP, Gravity.TOP or Gravity.START).apply { setMargins(ctx.dp(86), ctx.dp(18), 0, 0) })
         }
     }
 
@@ -129,11 +130,14 @@ object AppsScreen {
                 else -> refused(shell, a)
             }
         }
-        fun launchContent(): View = if (a.car != null && a.pkg != app.glassdrive.car.MapPane.BLITZER) {
-            CarAppView(ctx, CarAppHost(ctx, a.car, shell.log).also { activeHost = it; shell.trackHost(it) }) {
-                if (a.pkg.startsWith("in.melo") && !MapsHost.permitted) NowPlayingCard.full(shell) else carLayout()
-            }
-        } else carLayout()
+        fun launchContent(): View {
+            activeHost?.disconnect(); activeHost = null
+            return if (a.car != null && a.pkg != app.glassdrive.car.MapPane.BLITZER) {
+                CarAppView(ctx, CarAppHost(ctx, a.car, shell.log).also { activeHost = it; shell.trackHost(it) }) {
+                    if (a.pkg.startsWith("in.melo") && !MapsHost.permitted) NowPlayingCard.full(shell) else carLayout()
+                }
+            } else carLayout()
+        }
         header.addView(Glass.text(ctx, "↻", 20f, Glass.TEXT).apply {
             gravity = Gravity.CENTER
             Glass.pressable(this, 22) {
