@@ -247,6 +247,14 @@ class CarLinkService : Service() {
     }
 
     private fun joinWifi(info: WirelessBootstrap.WifiInfo): Network {
+        // With Shizuku, join the dongle's Wi-Fi over the shell first. A plain WifiNetworkSpecifier
+        // request pops the system "connect to AutoKit-…?" dialog on every drive (and its first scan
+        // is often empty); joining via `cmd wifi connect-network` is silent, and the specifier
+        // request below then just binds to the already-connected network without a dialog.
+        if (app.glassdrive.maps.MapsHost.permitted) {
+            val bssid = info.bssid?.let { " -b $it" } ?: ""
+            app.glassdrive.maps.MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid")
+        }
         val spec = WifiNetworkSpecifier.Builder().setSsid(info.ssid).setWpa2Passphrase(info.key).apply {
             info.bssid?.let { b -> runCatching { setBssid(MacAddress.fromString(b)) } }
         }.build()
