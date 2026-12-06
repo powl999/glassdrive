@@ -18,7 +18,7 @@ object CameraScreen {
             val limit = cam.maxspeed?.let { ", Tempo $it" } ?: ""
             val text = if (stage == 2) "Blitzer in ${round(d)} Metern$limit" else "Achtung, Blitzer in ${round(d)} Metern$limit"
             shell.banner.alert(R.drawable.ic_warning, if (stage == 2) Glass.RED else Glass.ORANGE, "Blitzer", text, CarShell.Screen.CAMERAS)
-            Speech.say(shell.ctx, text)
+            Speech.say(shell.ctx, text, urgent = true)
             shell.log("camera warning: $text")
         }
         CameraWarner.onWarn += warn
