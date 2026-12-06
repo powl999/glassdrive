@@ -84,6 +84,21 @@ Each is build-green with unit tests where the logic is pure.
   notification changes (nothing subscribed to `onChange`). Now invalidated.
 - **#15** Reconnect backoff extracted as pure, tested `nextReconnectDelay`.
 - **#16** `IconPack.normalize` deduped (was a fresh Regex per app icon).
+- **#18** **Screensaver covered projected apps when the phone screen was off**
+  (reported live). Projected apps (Melo/Spotify/Maps) run on GlassDrive-owned
+  virtual displays; with the phone screen off the system painted the Dream on
+  them. Now disable the screensaver + `svc power stayon true` via Shizuku while
+  an app is projected, restored on session end and defensively on start.
+  **Verify on hardware.**
+- **#19** PCM `attenuate` sign-extension (high byte unmasked); pure + tested.
+- **#20** Direct tests for the `Pb` protobuf writer/reader.
+- **#21** Tests for AAP transport framing (`Frames`).
+- **#22** Voice "spiele X" starts a music app from cold (was a no-op without a
+  running session).
+- **#23** Capped the pre-init TTS backlog (was unbounded on TTS init failure).
+- **#24** Speed-camera warnings now interrupt queued speech (`QUEUE_FLUSH`).
+
+Test suite: 63 unit tests, all green; clean build + APK ok.
 
 ## Rust?
 Not warranted yet. The hottest path (#1) is a one-line Kotlin logic fix, not a
