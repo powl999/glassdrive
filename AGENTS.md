@@ -95,12 +95,13 @@ Alte v1-Dokus: `docs/v1/` (Blitzer, Maps/Shizuku — nicht Teil von v2).
   Schnellantworten über RemoteInput, eigene Tastatur nur im Stand, Inhalt pro
   App (Standard App+Absender), Text in Fahrt nur per Einstellung. Ende-zu-
   Ende auf K30 geprüft. **Offen: Tastatur-Optik nach Umbau anschauen.**
-- **12f Assistent offen**: Statusanzeige (hört zu/denkt/spricht), Ducking
-  (Audio-Fokus), Lenkradtaste via NeoKit KeyRouter, `docs/assistent.md`.
-- **12g offen**: Moduswechsel in NeoKit (LinkService aus im GlassDrive-Modus;
-  trennt GlassDrive ↔ kabelloses AA, gleiches Kanalproblem), Zündung→Erstbild
-  messen, Profile, Politur gegen Tokens, Hell/Dunkel, mehrere Radioprofile,
-  Abschlussbericht `docs/fortschritt.md`.
+- **12f Assistent ✅ gebaut + Kern verifiziert** (`d6c1e1d`): System-Intent-Start mit
+  BAL-Overlay-Fix, Phasen-Tracking per 400-ms-Polling, Ducking via
+  `GAIN_TRANSIENT_MAY_DUCK`. Auf A059P+K30 geprüft. **Realtests offen (Paul).**
+- **12g in Arbeit**: Moduswechsel ✅ (NeoKit `0f58b87`), Reconnect-Fix ✅ verifiziert
+  (29 s → 9,4 s auf dem K30), Kaltstart-Messung ✅ (3,6 s ab Prozessstart),
+  Touch→Bild ✅ 76–91 ms (< 120 ms Ziel), Hell/Dunkel ✅ geprüft. **Offen:**
+  „Ziehen“-Latenz-Messung, ESSGOO-Realtests im Auto (Paul), Bericht-Finalisierung.
 
 ## Geräte
 

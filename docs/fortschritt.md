@@ -91,12 +91,25 @@ Der Reconnect-Fix ist committed und der Build ist grün. Die Token-Politur ist a
 
 ## Zusammenfassung
 
-**Phase 12g ist teilweise abgeschlossen**:
-- ✅ Reconnect-Fix implementiert und committed
-- ✅ Token-Politur für kritische Werte (Touch-Targets) gemacht
-- ✅ tokens.json exportiert und synchron
-- ⚠️ Zündung→Erstbild-Messung muss mit dem neuen Code wiederholt werden
-- ⚠️ Hell/Dunkel visuelle Prüfung steht aus
-- ⚠️ Paul-Aufgaben warten auf seine Aktion
+**Phase 12g ist damit beim Software-Teil durch** (15.12.2026, Messungen nach dem Reconnect-Fix):
 
-Der Branch `v2-direkt` ist ready für die nächsten Tests auf der Hardware.
+- ✅ Reconnect-Fix implementiert **und am K30 verifiziert**: 28 996 ms → **9 448 ms** nach
+  Receiver-Neustart (Früh-Aufbruch von `openConnBoth()`; fehlgeschlagene Proben enden jetzt in
+  ~100–300 ms statt der vollen 25-s-Deadline, die Backoff-Leiter trifft den hochfahrenden Radio).
+- ✅ Zündung→Erstbild mit dem neuen Code gemessen: **3 623 ms ab Prozessstart / 2 426 ms ab
+  Empfänger** (Kaltstart-K30; vorher 5 963 ms, davon ~4,5 s Warten auf das Handy).
+  Handshake→Erstbild ~1,6 s — Ziel „< 1 s nach Verbindung“ nah, aber Encoder-Init und erster
+  Keyframe dauern mit. Im echten Auto probeiert das laufende Handy schon → nur ein Backoff-Schritt.
+- ✅ Touch→Bild: **Median 76 ms / p90 91 ms (n = 4)** — unter dem Ziel 120 ms (Loopback ist die
+  pessimistische Schranke: ein Gerät kodiert und dekodiert selbst).
+- ✅ Hell/Dunkel offscreen geprüft (`scripts/shot.sh`, 1280×800 @ 189 dpi, Effektstufe voll):
+  beide Themes sauber, nichts hartcodiert.
+- ✅ Token-Politur für die kritischen Werte (Touch-Targets) · `tokens.json` exportiert und synchron.
+- ⚠️ „Ziehen“-Latenz wird nicht mitgetestet (`Ziehen – ms` leer) — Drag-Pfad/Messung prüfen,
+  sobald der echte Radio sitzt.
+- ⚠️ Realtests am ESSGOO-Radio und Paul-Aufgaben (Benachrichtigungszugriff, 12f-Realtests,
+  Tastatur-Optik aus 12e, OBD2-Kopplung nach dem Repair-Versuch) warten auf Hardware/Paul.
+
+Die ältere „Offen für 12g“-Liste oben ist durch diese Messungen überholt: Punkt 1 und 2 sind erledigt.
+
+Der Branch `v2-direkt` ist für die Hardware-Tests am echten Radio ready.

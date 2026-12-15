@@ -10,7 +10,8 @@ Arbeite kontinuierlich und autonom: Entscheidungen in `docs/entscheidungen.md` (
 Fortschritt in `docs/fortschritt.md`, Git-Commit pro Teilphase auf Branch `v2-direkt`
 (GlassDrive) bzw. `main` (NeoKit). Halte die offenen Paul-Aufgaben im Blick, aber warte nicht auf sie:
 Benachrichtigungszugriff am Handy freigeben · 12f-Realtests (gesprochene Frage → SPEAKING,
-Lenkradtaste im Auto, Ducking) · Tastatur-Optik aus 12e prüfen.
+Lenkradtaste im Auto, Ducking) · Tastatur-Optik aus 12e prüfen · OBD2-Kopplung am Radio nach dem
+Repair-Versuch testen (siehe „OBD2“ unten).
 
 ## Repos
 
@@ -27,13 +28,15 @@ NeoKit zusätzlich `./gradlew --offline -q :protocol:test` (reine Logik + Tests 
 ## Geräte
 
 - **K30-Testtablet** („Radio"): adb-Serial `K30YCE15K2641464`, Android 15, 1280×800.
+  Paul nutzt das Tablet als Head-Unit-Ersatz für alle Tests; am Ende läuft das Auto-Setup über
+  den Carlinkit-Dongle am ESSGOO-Radio → Moduswechsel deckt das ab (`docs/entscheidungen.md`).
   PIN-gesperrt → nie entsperren. NeoKit-Kopplungscode in `run-as app.neokit shared_prefs/neokit.xml`.
   Die Vendor-ROM loggt jeden Bildschirmtext (`cyk`/`chenhy`-Tags) → keine sensiblen Inhalte anzeigen.
 - **Pauls Handy** Nothing A059P, Android 17: adb-Serial
   `adb-00166152J000746-bLLXbz._adb-tls-connect._tcp`, IP 192.168.178.120. GlassDrive installiert,
   Battery-Whitelist gesetzt, Overlay-Recht gesetzt, **kein** Benachrichtigungszugriff (Paul gibt ihn frei).
 
-## Was in 12g schon steht
+## Was in 12g steht und gemessen ist
 
 ### Moduswechsel ✅ (NeoKit `0f58b87`)
 
@@ -56,38 +59,57 @@ verschiedene Richtungen, der Funkchip würde ständig den Kanal wechseln (`docs/
 **Auf dem K30 geprüft:** GlassDrive-Modus → nur `GdService` läuft und streamt,
 AA-Modus → nur `LinkService`. Build + Tests grün.
 
-### Zündung → Erstbild (Messung läuft) ⚠️
+### Reconnect ✅ (GlassDrive, Fix in `link/StreamService.kt`)
 
-`Marks.kt` bekommt drei neue Punkte: `GD_SERVER_UP`, `GD_HANDSHAKE`, `GD_FIRST_PICTURE`
-plus `resetGlassDrive()` für den Wiederaufbau. Der Empfänger loggt
-`erstes Bild: N ms ab Prozessstart, M ms ab Empfänger`.
+Der alte Bug: nach einem Neustart nur der Radio-App stand das Handy auf einem langen Backoff-Schlaf
+und verbrannte zudem die volle 25-s-Deadline von `openConnBoth()`, obwohl alle Transports schon
+gescheitert waren. Beides ist gefixt (Backoff-Reset bei kurzem Neustart + Früh-Aufbruch, sobald
+alle Probes geantwortet haben). **Gemessen auf dem K30 (Loopback):** Erholung nach Receiver-Neustart
+**28 996 ms → 9 448 ms**; fehlgeschlagene Proben enden jetzt in ~100–300 ms, die Backoff-Leiter
+(1 s → 2 s → 4 s …) trifft den Radio, der ~2 s nach Neustart lauscht. Worst-Case bleibt ein
+langer Backoff-Schlaf mitten im Hochfahren des Radios (bis 30 s) — erst improved, wenn Paul das
+im Auto misst (dann wäre NSD-getrieben Wiederverbinden der nächste Schritt).
 
-Erste Messung auf dem K30 (Kaltstart): **5963 ms ab Prozessstart, 5025 ms ab Empfänger** —
-davon sind ~4,5 s das Warten auf das Handy, nicht die Receiver-Leistung. Der eigentliche Zielwert
-(< 1 s nach Verbindung, siehe `docs/transport.md`) ist damit noch offen.
+### Zündung → Erstbild ✅ mit dem neuen Code gemessen
 
-### Offener Bug: der Handy-Seite fehlt der schnelle Reconnect ⚠️
+`Marks.kt` liefert `GD_SERVER_UP`, `GD_HANDSHAKE`, `GD_FIRST_PICTURE`. Kaltstart-K30-Messung nach
+dem Reconnect-Fix: **3 623 ms ab Prozessstart, 2 426 ms ab Empfänger** (vorher 5 963 ms, davon
+~4,5 s Warten auf das Handy). Handshake→Erstbild ~1,6 s: das Ziel „< 1 s nach Verbindung“ aus
+`docs/transport.md` ist nah, aber Encoder-Init und erster Keyframe dauern mit. Im echten Auto läuft
+das Handy schon und probeiert kontinuierlich → dann kostet der Anlauf nur einen Backoff-Schritt.
 
-Nach einem Neustart nur der Radio-App ging das Handy in `WAITING` und kam **nicht** zurück —
-kein Bild nach 15 s. Das ist der nächste sinnvolle Ansatzpunkt.
+### Touch ✅
 
-Verdächtige Stelle: `app/src/main/kotlin/app/glassdrive/link/StreamService.kt`, `linkLoop()`
-(Zeilen ~71–96). Der Backoff setzt erst zurück, wenn die Verbindung > 30 s hielt
-(`connectedAt`-Vergleich), danach wächst der Schlafwert. Nach einem kurzen Radio-Restart steht das
-Handy also auf einem langen Backoff-Schlaf, statt den neuen NSD-Namen sofort zu suchen.
-Zusätzlich: `openConn()` wähnt nur **ein** Transport (`effectiveTransport()` liefert einen Wert) —
-p2p und lan schließen sich aus. Der K30 hat `DIRECT-GD-GlassDrive-ZHK3` als Gruppe gebaut, das
-Handy suchte aber im LAN. Ein „probe both, take the first that answers" wäre der Fix.
+Receiver-Statistik auf dem K30: **Touch→Bild Median 76 ms / p90 91 ms (n = 4)** — unter dem Ziel
+120 ms. Loopback ist die pessimistische Schranke (ein Gerät kodiert und dekodiert selbst). Die frühere
+„n = 0“-Messung war ein Artefakt (Taps landeten auf der Menü-Seite, nicht auf dem Bild).
+**Offen:** „Ziehen“-Latenz wird nicht mitgetestet (`Ziehen – ms` leer in beiden Läufen) —
+Drag-Pfad bzw. Messung prüfen, sobald der echte Radio sitzt.
+
+### Hell/Dunkel und Tokens ✅
+
+Offscreen-Render mit `scripts/shot.sh` (1280×800 @ 189 dpi, Effektstufe voll) auf dem K30: beide
+Themes sauber — durchscheinende Flächen, feine helle Kante, keine Abweichungen von den Tokens.
+Token-Politur für die kritischen Werte erledigt (`ui/Widgets.kt`), `tokens.json` exportiert und
+synchron (`UPDATE_TOKENS=1 ./gradlew :core:test`).
+
+### OBD2-Kopplung „wrong code“ (NeoKit, Paul-Test 15.12.)
+
+Der Android-Bluetooth-Dialog auf dem Radio/K30 zeigt beim Koppeln des OBD2-Adapters immer
+„wrong code“ (kein NeoKit-Text; der Adapter ist nicht am Handy gekoppelt). Ursache vermutlich
+Adapter-Firmware bei der SSP-Prüfung — NeoKit kann den System-Dialog nicht überschreiben.
+`ui/BtScanDialog.kt` wurde umgebaut: Ergebnis-Check von `createBond()` (Repair-Hinweis bei
+Ablehnung), Bond-Beobachter loggt jeden Schritt („Koppelstatus …“) in den Log-Export.
+**Paul:** alten Adapter-Bond entfernen, neu koppeln, ggf. 1234/0000 eingeben; bleibt der Fehler:
+Log-Export schicken. Am echten Adapter noch nicht geprüft (der PC hat keinen).
 
 ## Was noch in 12g fehlt
 
-1. Reconnect-Fix (oben) und danach die Zündung→Erstbild-Messung wiederholen — jetzt mit dem
-   echten Zielwert aus `docs/transport.md` (< 1 s nach Verbindung).
-2. Profile/Politur gegen die Tokens prüfen (`core/src/main/kotlin/app/glassdrive/core/design/Tokens.kt`,
-   `design/assets/tokens.json`, `TokensTest`; `UPDATE_TOKENS=1 ./gradlew :core:test` schreibt neu).
-   Regel: Farben/Abstände/Radii/Schriften nur aus Tokens/Theme, nie hartcodiert.
-3. Hell/Dunkel durchprüfen (beide Themes in `docs/design-system.md`).
-4. Abschlussbericht `docs/fortschritt.md` schreiben.
+1. „Ziehen“-Latenz messen bzw. den Mess-Pfad prüfen (Drag-Events kommen am Empfänger an?).
+2. Realtests am ESSGOO-Radio im Auto: Wi-Fi Direct und USB-AOA, Zündung→Erstbild, Moduswechsel
+   zum Dongle — alles Paul-Aktion (`docs/fortschritt.md`).
+3. Tastatur-Optik aus 12e (Paul), Benachrichtigungszugriff am Handy (Paul), 12f-Realtests (Paul).
+4. Abschlussbericht `docs/fortschritt.md` nach den Radio-Messungen finalisieren.
 
 ## Phase-Stand zum Handoff
 
@@ -99,5 +121,6 @@ Handy suchte aber im LAN. Ein „probe both, take the first that answers" wäre 
 - 12f Assistent ✅ gebaut, Kern verifiziert (GlassDrive `d6c1e1d`, NeoKit `1f67ced`):
   System-Intent-Start mit BAL-Overlay-Fix, Phasen-Tracking über 400-ms-Polling, Ducking via
   `GAIN_TRANSIENT_MAY_DUCK`. Auf A059P + K30 geprüft: `state=STREAMING kbps=8000 dropped=0`,
-  `assist=LISTENING` stabil ≥ 30 s, sauberer Abschluss.
-- **12g = die aktuelle Aufgabe.**
+  `assist=LISTENING` stabil ≥ 30 s, sauberer Abschluss. **Realtests offen (Paul).**
+- **12g:** Moduswechsel ✅, Reconnect-Fix ✅ verifiziert, Kaltstart-Messung ✅, Hell/Dunkel ✅,
+  Tokens ✅ — **offen:** Ziehen-Messung, ESSGOO-Realtests (Paul), Bericht-Finalisierung.

@@ -163,14 +163,18 @@ class StreamService : Service(), PhoneSession.Listener {
         
         if (threads.isEmpty()) throw IOException(getString(R.string.err_not_set_up))
         
-        // Wait for first successful connection (max 25 s)
+        // Wait for first successful connection (max 25 s). If every probe already answered with
+        // an error nothing can win anymore – stop early so the backoff retry can reach a radio
+        // that came up in between, instead of burning the whole deadline.
         val deadline = SystemClock.elapsedRealtime() + 25_000
         var winner: Conn? = null
-        
-        while (SystemClock.elapsedRealtime() < deadline && winner == null) {
+        var allAnswered = false
+
+        while (SystemClock.elapsedRealtime() < deadline && winner == null && !allAnswered) {
             Thread.sleep(100)
             synchronized(results) {
                 winner = results.firstOrNull { it.first != null }?.first
+                if (winner == null && results.size >= threads.size) allAnswered = true
             }
         }
         

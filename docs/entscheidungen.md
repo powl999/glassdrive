@@ -53,3 +53,31 @@ Jede Entscheidung mit Datum und Grund. Neueste unten.
 - **Reconnect-Logik in StreamService korrigiert**: Der Backoff wurde nur zurückgesetzt, wenn die Verbindung > 30 s hielt — nach einem kurzen Radio-Restart stand das Handy also auf einem langen Backoff-Schlaf statt den neuen NSD-Namen sofort zu suchen. Jetzt wird der Backoff zurückgesetzt, wenn die Verbindung < 30 s hielt (kurzer Neustart → schnell wieder verbinden).
 - **Beide Transports parallel probieren**: `openConn()` wähnte nur einen Transport (`effectiveTransport()` liefert einen Wert) — p2p und lan schlossen sich aus. Der K30 baute die p2p-Gruppe, das Handy suchte aber im LAN. Neue Methode `openConnBoth()`: USB zuerst (wenn verfügbar), dann LAN und P2P parallel mit threads; der erste, der antwortet, gewinnt. Timeout 25 s für alle Transports zusammen.
 - **Hartcodierte Werte in Widgets.kt durch Tokens ersetzt**: `minimumHeight = ctx.dp(64)` → `Tokens.Touch.MIN`, Badge-Größen (22, 6, 11) → `Tokens.IconSize.S` und `Tokens.Space.XS`, Toggle-Breite (68) → `Tokens.IconSize.XL`. Regel: Farben/Abstände/Radii/Schriften nur aus Tokens/Theme, nie hartcodiert.
+
+## 15.12.2026 – Teststand und Dongle-Endziel (Paul-Anweisung)
+
+- Paul: Das K30-Tablet ersetzt während der Entwicklung das Radio als Headunit-Ersatz; am Ende läuft das System im Auto über den Carlinkit-Dongle (ESSGOO). Alle offenen 12g-Messungen laufen deshalb auf dem K30, bis Paul das echte RadioTests macht.
+- Daraus für Tests: keine tablespezifischen Annahmen. Loopback-Messungen auf dem K30 sind eine **pessimistische Schranke** (das Gerät kodiert und dekodiert selbst, kein echtes Netz) — im Bericht als solches gekennzeichnet.
+- Der Dongle ist der Grund für den Moduswechsel in NeoKit: GlassDrive und kabelloses Android Auto teilen sich das WLAN des Handys und laufen nie gleichzeitig (`GdModes` entscheidet; GlassDrive und der alte Dongle-Weg sind zwei Modi, keine simultane Pipeline). Im Auto wählt Paul den Modus; der Dongle-Weg bleibt darunter freigelassen.
+- Hat der ESSGOO einen freien USB-Anschluss: USB-AOA ist die Alternative, die den Kanal-Konflikt umgeht (Empfänger-seitig bereits in NeoKit gebaut, 29a0bdc).
+
+## 15.12.2026 – Reconnect-Fix verifiziert und gemessen (12g)
+
+- **Gemessen auf dem K30 (Loopback = pessimistische Schranke, ein Gerät kodiert und dekodiert selbst):**
+  - Reconnect nach Receiver-Neustart: **28 996 ms → 9 448 ms**. Vorher verbrannte ein
+    fehlgeschlagener `openConnBoth()`-Lauf die volle 25-s-Deadline, obwohl alle Transports
+    schon gescheitert waren; jetzt endet der Lauf bei ~100–300 ms (Früh-Aufbruch, sobald alle
+    Probes geantwortet haben) und die Backoff-Leiter (1 s → 2 s → 4 s …) trifft den Radio,
+    der ~2 s nach Neustart lauscht.
+  - Kaltstart (Prozessstart → erstes Bild): **3 623 ms ab Prozessstart, 2 426 ms ab Empfänger**
+    (vorher 5 963 ms, davon ~4,5 s Warten auf das Handy). Handshake→Erstbild ~1,6 s; das Ziel
+    „< 1 s nach Verbindung“ aus `docs/transport.md` ist nah, aber nicht ganz erreicht —
+    Encoder-Init und erster Keyframe dauern mit. Im echten Auto kommt das Handy schon laufend
+    und probeiert: dann dauert der Anlauf nur noch einen Backoff-Schritt.
+  - Touch→Bild: **Median 76 ms, p90 91 ms (n = 4)** — unter dem Ziel 120 ms. Die frühere
+    „n = 0“ war ein Messfenster-Artefakt (Taps landeten auf der Menü-Seite, nicht auf dem Bild).
+- **Offen:** „Ziehen“-Latenz wird nicht mitgetestet (`Ziehen – ms` leer in beiden Läufen) —
+  Drag-Pfad bzw. Messung prüfen, sobald der echte Radio sitzt. Worst-Case bleibt: kommt der
+  Radio mitten in einem langen Backoff-Schlaf (bis 30 s), wartet das Handy bis zum nächsten
+  Probe — NSD-getriebenes Wiederverbinden wäre der nächste Schritt, erst wenn Paul es im Auto
+  braucht.
