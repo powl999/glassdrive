@@ -33,6 +33,15 @@ class DebugReceiver : BroadcastReceiver() {
             "ui" -> CarUi.mode = i.getStringExtra("mode") ?: "car"
             "driving" -> CarState.setDriving(i.getStringExtra("v") == "1")
             "night" -> CarState.setNight(i.getStringExtra("v")?.let { it == "1" })
+            "shot" -> {
+                val (w, h) = (i.getStringExtra("size") ?: "1280x720").split("x").map { it.toInt() }
+                val name = i.getStringExtra("name") ?: "shot"
+                val pending = goAsync()
+                Shots.render(ctx, i.getStringExtra("screen") ?: "sample", w, h, i.getIntExtra("dpi", 160),
+                    i.getStringExtra("theme") ?: "dark", i.getStringExtra("fx") ?: "full",
+                    java.io.File(ctx.getExternalFilesDir("shots"), "$name.png")) { ok -> pending.resultData = if (ok) "ok" else "failed"; pending.finish() }
+                return
+            }
         }
         resultData = "ok $cmd"
     }

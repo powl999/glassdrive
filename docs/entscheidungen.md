@@ -28,3 +28,13 @@ Jede Entscheidung mit Datum und Grund. Neueste unten.
 ## 15.12.2026 – Test ohne Emulator
 
 - Kein `/dev/kvm` auf dem PC → kein Emulator. Ersatz für „Emulator mit mehreren Profilen“: GlassDrive kann jede Radio-Größe/DPI offscreen auf dem Handy rendern und als PNG speichern (Profil-Prüfung in 12b/12g), und `scripts/gd_pc.py` spielt am PC wahlweise Handy oder Radio.
+
+## 15.12.2026 – Design-System (12b)
+
+- **Tokens in Kotlin (`core`)**, JSON daraus erzeugt und per Test synchron gehalten: Code ist die Quelle, weil die UI in Kotlin gebaut wird; die JSON-Datei ist für die Radio-App.
+- **Klassische Views statt Compose**: kleinere APK, kein zusätzlicher Build-Aufwand offline, und auf einer Presentation (VirtualDisplay) ohne Activity einfacher. Die Bausteine sind dünn genug, dass ein späterer Umstieg möglich bleibt.
+- **Glas ohne Echtzeit-Weichzeichner**: vorgerechneter weicher Hintergrund + halbtransparente Flächen. Echte Unschärfe (RenderEffect) nur für kurzzeitige Ebenen. Grund: ruhiges Bild = weniger Bitrate und Latenz; auf dem Radio sieht man den Unterschied nicht.
+- **Schatten selbst gezeichnet** (nur außerhalb der Fläche), weil Systemschatten durch halbtransparente Flächen durchscheinen.
+- **Inter** (OFL) als einzige Schrift, variabel 400–600, Latin-Subset 121 KB. **Lucide** (ISC) als Icon-Satz, per Skript in Vektoren mit einheitlichem Strich umgewandelt.
+- **Akzent dunkel #4A78EC** statt helleren Blaus: weiße Schrift auf hellerem Blau hätte nur 2,8:1 Kontrast.
+- **Musterbilder auf dem K30** gerendert (Handy offline, kein Emulator); der Offscreen-Renderer funktioniert auf jedem Gerät mit Android 12+.
