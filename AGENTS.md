@@ -1,69 +1,155 @@
-# Working on GlassDrive — standing directive for agents
+# GlassDrive v2 — Leitlinie für Agenten
 
-Read this first. The owner wants **continuous, autonomous improvement** of
-this app across sessions. Keep working, keep testing, keep improving — don't
-stop at "bugs fixed".
+Das hier zuerst lesen, dann `docs/handoff.md` (Momentaufnahme 15.12.2026) und
+`docs/entscheidungen.md`. Der Auftrag heißt MASTERPROMPT (eigener
+Android-Auto-Ersatz, Phasen 12a–12g).
 
-## What matters (owner's priorities)
-1. **Performance** — the car screen must feel instant. 30 fps is enough.
-2. **Bugs** — find and fix them; leave a runnable check behind.
-3. **Design AND features** — explicitly **VERY important**, not optional.
-   Improve the liquid-glass car UI and add/polish features, not just plumbing.
+Owner-Auftrag: **kontinuierlich, autonom verbessern**. Ohne Pausen
+durcharbeiten, Entscheidungen selbst treffen und in `docs/entscheidungen.md`
+festhalten (mit Datum + Grund), Fortschritt in `docs/fortschritt.md`,
+Git-Commit pro Teilphase auf Branch `v2-direkt`. Anhalten nur bei
+Hardware-Gefahr, Aktionen außerhalb der Projektordner oder echten Blockern.
+Nicht bei „Bug gefixt" aufhören — nächsthöchwertige Punkt anpacken und
+weiter.
 
-Treat all three as ongoing. When you finish something, pick the next
-highest-value improvement and do it. Hand everything forward (update this
-file, `docs/FINDINGS.md`, and memory).
+## Was GlassDrive v2 ist
 
-## Hard rules
-- **Always build + test after every change.** Green bar required:
-  `./gradlew :protocol:test :app:testDebugUnitTest :app:assembleDebug`
-- **Usually no hardware** (phone + Carlinkit dongle) is available. Prefer
-  pure, unit-testable logic. Extract decisions into `protocol/` /
-  `CameraMath`-style pure code and test them. Mark dongle-only changes
-  clearly and say what must be verified on the car.
-- **Never break the handshake / AAP wire format** without the dongle to
-  verify — it's the one thing you can't test here.
-- Work on a feature branch, open a PR. `gh pr ready <n>` works from the CLI;
-  the `github_update_pr` tool token may lack rights (it 403s) — fall back to
-  `gh`.
-- Don't add Rust/NDK yet. The biggest "100x" win so far was a Kotlin fix
-  (see below). Measure on real hardware before any rewrite.
+Pauls eigener Android-Auto-Ersatz: Eine App auf dem **Handy** rendert eine
+Liquid-Glass-Oberfläche auf einen **VirtualDisplay** (Größe = Radio-Profil) →
+H.264-Encoder → die Radio-App **NeoKit** dekodiert in eine Surface → Touch
+geht zurück und wird als Motion-Event in die Views eingespeist. Das Radio
+dekodiert nur Video, der starke Teil (UI, Blur) läuft am Handy. Ton zuerst
+über Bluetooth A2DP. Nur privater Gebrauch, kein Play Store.
 
-## Map of the code
-- `protocol/` — pure Kotlin AAP + wireless bootstrap, unit-tested. Safe to
-  test here.
-- `app/car/` — the car UI. `Glass.kt` = design tokens + view helpers;
-  `CarShell.kt` = layout (rail + content + map + banner); one file per screen.
-- `app/link/CarLinkService.kt` — car connection, AAP session, projection.
-- `app/car/CarDisplay.kt` — VirtualDisplay → H.264 encoder → head unit; touch.
-- `app/notify/` — media session + notifications. `app/audio/` — PCM capture.
-- `app/blitzer/` — speed cameras (`CameraMath` is pure + tested).
-- `app/apps/`, `app/maps/` — Car App Library host, Maps probe.
-- `scripts/` — bench + phone tooling (needs hardware). `docs/` — per milestone.
-- `docs/FINDINGS.md` — rolling perf + bug review. Keep it current.
+Owner-Prioritäten (alle laufen dauerhaft weiter):
+1. **Performance** — das Auto-Bild muss sich sofort anfühlen. 30 fps reichen.
+2. **Bugs** — finden und beheben; jeder Fix hinterlässt einen lauffähigen Check.
+3. **Design UND Funktionen** — ausdrücklich SEHR wichtig, kein optionales Extra.
 
-## Design notes (liquid glass)
-- Palette + helpers live in `Glass.kt` (TEXT/BLUE/PINK/GREEN/…, `panel`,
-  `backdrop`, `pressable`, `icon`). Reuse these; don't hardcode colors or dp.
-- Layout mirrors Android Auto: slim left rail, dashboard (now-playing + map)
-  or app + narrow map, banner layer on top.
-- When improving design, keep it coherent with the glass language
-  (translucency, soft strokes, rounded panels) and keep touch targets large
-  (car use). Prefer platform/view features over custom drawing.
+**Nicht bauen:** Blitzer-Warnung (für Fahrer in DE verboten), Video-/Spiel-
+anzeigen während der Fahrt, Cloud-Dienste oder Daten weiter als Handy ↔ Radio,
+Fremd-Apps auf dem VirtualDisplay (nur Machbarkeit in `docs/fremd-apps.md`,
+Bau nur nach Ansage von Paul).
 
-## Done so far (newest first)
-- Cut the per-frame full-tree `invalidate()` in `CarDisplay` (was the biggest
-  perf waste): a pre-draw listener records real draws; the tick only forces a
-  redraw as a 1 Hz heartbeat when idle. **Verify on dongle** the HU keeps the
-  session while the screen is static; if not, lower `HEARTBEAT_MS`.
-- Keyframe interval 1 s → 2 s; one-pass touch pointer arrays.
-- Blitzer: warn once per rising stage, reset after passing, km/h heading gate;
-  pure rule `CameraMath.nextAnnounce` + tests.
-- See PR #1 and `docs/FINDINGS.md`.
+## Repos
 
-## Where to look next (ideas, not a contract)
-- Design polish pass on the glass tokens + screens (spacing, hierarchy,
-  motion), all previewable via `scripts/preview-shot.sh`.
-- More pure, testable logic extracted from Android-coupled code.
-- Measure the real car-screen fps/latency once hardware is back; decide if any
-  hotspot actually needs native code.
+| Was | Pfad | Branch |
+|---|---|---|
+| GlassDrive (Handy-App) | `~/claude/glassdrive` | **`v2-direkt`** (nie `main`; `main` = v1-AAP-Prototyp) |
+| NeoKit (Radio-App, Empfänger) | `~/claude/autokit-neu` | `main`, Code `app/src/main/kotlin/app/neokit/glassdrive/` |
+| Melo-Fork (Musik-App) | `~/claude/melo` | `main` — nur anfassen, wenn die Media-Session unvollständig ist, dann eigener Branch |
+
+APKs nach dem Build: `app/build/outputs/apk/debug/app-debug.apk` (beide Repos).
+Alte v1-Dokus: `docs/v1/` (Blitzer, Maps/Shizuku — nicht Teil von v2).
+
+## Harte Regeln
+
+- **Nach jeder Änderung build + test, grün erforderlich:**
+  `./gradlew --offline -q :core:test :app:assembleDebug`
+- **Wire-Format nicht brechen:** `core/.../wire/GdWire.kt` ist dieselbe Datei
+  in beiden Repos → nach Änderungen `scripts/sync-wire.sh`, danach in beiden
+  Repos testen (gleiche Prüfvektoren). Rahmen: `[Typ u8][Länge u24]`,
+  binär für Video/Touch/Tasten, Schlüssel=Wert-Text für Steuerung.
+- **Keine Fremdbibliotheken in `app/`** (kleine APK, volle Kontrolle über das
+  Zeichnen; wie NeoKit). Kein Compose. Einzige Ausnahme, bewusst:
+  `androidx.media:media` für `MediaControllerCompat` (Shuffle/Wiederholen
+  fremder Sessions — die Platform-API hat dafür keine Getter).
+- **Keine Inhalte im Log** (NotifyHub nur RAM), kein Cloud-Zugriff.
+- **Geräte-Sicherheit:** K30 nie entsperren (PIN-gesperrt). Private DNS am
+  K30 nicht ändern. Kein `input tap` auf Pauls Handy. adb immer
+  `~/Android/Sdk/platform-tools/adb`. Hersteller-ROM des K30 loggt
+  Bildschirmtexte → nichts Sensibles auf dem Screen während Tests.
+- Benachrichtigungszugriff am Handy gibt **Paul selbst** frei; die App erklärt
+  nur, was er dafür tun muss.
+
+## Code-Karte GlassDrive (`app/src/main/kotlin/app/glassdrive/`)
+
+- `core/` (eigenes Gradle-Modul, reines Kotlin, am PC testbar):
+  `wire/GdWire` (Rahmenprotokoll), `link/LinkMath`, `design/Tokens`,
+  `notify/NotifyRules`. Ohne Android-Bezug, gleiche Datei in NeoKit.
+- `link/` — StreamService, Conn (TCP/USB-AOA, VPN-EPERM-Rückfall), P2pLink
+  (Wi-Fi Direct), RadioLock (WLAN-Sperre), AutoStart (CDM-Präsenz),
+  PhoneSession, Status
+- `screen/` — DisplayHost (VirtualDisplay; `requestRefreshRate=false`!),
+  VideoEncoder, CarScreen (Erstbild-Wächter)
+- `ui/` — Theme, Glass (GlassDrawable, Tone **FLOAT** für Banner/Sheets),
+  Widgets, Controls, AppIcon
+- `car/` — CarShell (Rail, Seiten, Sheets, Hints, Banner, Radiotasten),
+  HomePage, Tiles, MusicPage, MessagesPage, Banner, NotifyViews (Avatar,
+  FlowLayout, SwipeAway), CarKeyboard, CarSettingsPage, CarActions,
+  CarUi/CarRoot, CarState
+- `media/` — MediaHub (alle Musik-Apps via MediaSession), MediaApps
+- `notify/` — NotifyListener, NotifyHub (nur RAM)
+- `phone/` — MainActivity (Setup-Seite), PhoneSetup, RadioPairing
+- `debug/` — DebugReceiver, FakeMedia, FakeMessages, Shots
+- `assist/` — leer (12f), `util/` — Log
+
+## Phasenstand (15.12.2026)
+
+- **12a Transport ✅** (8af5ca1): Handy→WLAN→K30 **107 ms Median / p90 139 ms,
+  erstes Bild 562 ms**. Wi-Fi Direct zuhause unbrauchbar (Handy-WLAN auf
+  5500 MHz DFS → Kanalwechsel); im Auto neu messen. `docs/transport.md`.
+- **12b Design ✅** (84c697e) · **12c Pipeline ✅** (17edfa3) ·
+  **12d Startseite+Musik ✅** (d2d574d)
+- **12e Nachrichten ✅** (0266242): Banner 8 s, Verlauf, Wischen=entfernen,
+  Schnellantworten über RemoteInput, eigene Tastatur nur im Stand, Inhalt pro
+  App (Standard App+Absender), Text in Fahrt nur per Einstellung. Ende-zu-
+  Ende auf K30 geprüft. **Offen: Tastatur-Optik nach Umbau anschauen.**
+- **12f Assistent offen**: Statusanzeige (hört zu/denkt/spricht), Ducking
+  (Audio-Fokus), Lenkradtaste via NeoKit KeyRouter, `docs/assistent.md`.
+- **12g offen**: Moduswechsel in NeoKit (LinkService aus im GlassDrive-Modus;
+  trennt GlassDrive ↔ kabelloses AA, gleiches Kanalproblem), Zündung→Erstbild
+  messen, Profile, Politur gegen Tokens, Hell/Dunkel, mehrere Radioprofile,
+  Abschlussbericht `docs/fortschritt.md`.
+
+## Geräte
+
+- **Test-Tablet K30** (spielt „Radio"): adb `K30YCE15K2641464`, PIN-
+  gesperrt → nie entsperren. NeoKit-gdCode `TCWW7TXVJNEG` (in
+  `run-as app.neokit shared_prefs/neokit.xml`). GlassDrive dort auf
+  `lan 127.0.0.1:47800` (Loopback), Fake-Nachrichten evtl. aktiv
+  (`do=msgs v=0` löscht).
+- **Pauls Handy** Nothing A059P, Android 17: nur WLAN-adb, Name aus
+  `adb mdns services` (zuletzt `adb-00166152J000746-bLLXbz…`,
+  IP 192.168.178.120). GlassDrive installiert, Akku-Whitelist, **kein**
+  Benachrichtigungszugriff (Paul gibt es selbst frei). Tailscale aktiv.
+
+## Werkzeuge
+
+- Build: `./gradlew --offline -q :core:test :app:assembleDebug`
+- Screenshots offscreen (auch als Radioprofil):
+  `scripts/shot.sh <serial> car:home|car:music|car:messages|car:home+banner <WxH> <dpi> dark|light off|reduced|full out.png`
+- Messung Handy→Radio: `scripts/measure-phone.sh <phone> <radio> lan <radio-ip>|p2p`
+  · K30-Loopback: `scripts/loopback-k30.sh` · PC-Prüfstand: `scripts/gd_pc.py`
+- Debug: `adb shell am broadcast -n app.glassdrive/.debug.DebugReceiver --es do <cmd>`
+  mit `config/start [stopAfter s]/stop/status/ui/driving v=0|1/night/media
+  v=1|0/msgs v=only|0/level v=none|sender|full/notifs/shot`
+- Wire-Sync in NeoKit: `scripts/sync-wire.sh`
+
+## Bekannte Constraints
+
+- **GlassDrive + kabelloses Android Auto gleichzeitig: nein** (gleiches
+  Kanalproblem auf dem Handy-WLAN) → Moduswechsel im Radio (12g). USB-AOA
+  umgeht das, wenn das Radio einen freien Anschluss hat.
+- Wi-Fi Direct zuhause unbrauchbar (DFS-Kanalwechsel) → im Auto neu messen.
+- Tailscale-Exit-Node ⇒ Radio nicht erreichbar: GlassDrive ausnehmen oder
+  LAN-Zugriff erlauben.
+- Kein `/dev/kvm` am PC → kein Emulator. Ersatz für „mehrere Radioprofile":
+  offscreen-Renderen via `shot.sh` + `gd_pc.py`.
+
+## Design (Liquid Glass)
+
+- Tokens in `core/design/Tokens.kt` + `app/ui/` (Theme, Glass). Nichts in
+  Layouts hartkodieren (Farben, dp, Animationen).
+- Look: durchscheinende Flächen, weicher Blur, feine helle Kante,
+  zurückhaltende Lichtreflexe, ruhige Hintergründe, große Touch-Ziele
+  (≥ 56 dp). Cleaner vor Effektfülle.
+- Hell/Dunkel automatisch. Effektstufen aus/reduziert/voll.
+- Keine Animationen, die die Bitrate unnötig treiben (großflächiger
+  Dauerblur, Rauschen, Partikel). Radio zeigt 25–30 fps.
+
+## Was Paul testen muss (Kann nicht vom PC aus)
+
+1. Wi-Fi Direct **im Auto** + am ESSGOO-Radio; 2. USB-AOA am Radio;
+3. Melo-Checkliste `docs/melo.md`; 4. Tailscale (s.o.);
+5. Benachrichtigungszugriff am Handy freigeben.
