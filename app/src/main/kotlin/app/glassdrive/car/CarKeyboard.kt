@@ -33,7 +33,7 @@ class CarKeyboard(ctx: Context, title: String, private val onSend: (String) -> U
         addView(Label(ctx, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { text = "ANTWORT AN ${title.uppercase()}" }, lp(Space.XS))
         val box = GlassPanel(ctx, Tokens.Radius.M)
         field.setPadding(ctx.dp(Space.M), ctx.dp(Space.S), ctx.dp(Space.M), ctx.dp(Space.S))
-        field.minHeight = ctx.dp(64); field.maxLines = 3; field.gravity = Gravity.CENTER_VERTICAL
+        field.minHeight = ctx.dp(Tokens.Touch.MIN); field.maxLines = 3; field.gravity = Gravity.CENTER_VERTICAL
         box.addView(field)
         addView(box, lp(Space.M))
         addView(keys, LayoutParams(-1, 0, 1f))

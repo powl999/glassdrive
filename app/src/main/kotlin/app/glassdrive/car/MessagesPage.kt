@@ -117,7 +117,7 @@ class MessagesPage(private val shell: CarShell) : CarPage {
         glass.selected = m.key == selected
         val r = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = ctx.dp(72)
+            minimumHeight = ctx.dp(Tokens.Touch.MAIN)
             setPadding(ctx.dp(Space.S), ctx.dp(Space.S), ctx.dp(Space.M), ctx.dp(Space.S))
             background = glass
         }
