@@ -70,7 +70,33 @@ Die folgenden Punkte aus dem Handoff sind noch offen und erfordern Hardware-Test
 
 ### Nächste Schritte
 
-Der Reconnect-Fix ist committed und der Build ist grün. Die nächste Messung (Zündung→Erstbild) sollte zeigen, ob das Handy nach einem Radio-Restart jetzt schneller wieder verbindet. Danach:
-- Hell/Dunkel visuell prüfen
-- Tokens-Export aktualisieren (`UPDATE_TOKENS=1 ./gradlew :core:test`) falls nötig
-- Abschlussbericht finalisieren
+Der Reconnect-Fix ist committed und der Build ist grün. Die Token-Politur ist abgeschlossen für die kritischen Werte (Touch-Targets, Radii). Die tokens.json wurde aus Tokens.kt exportiert und ist synchron.
+
+**Was jetzt getestet werden muss** (erfordert Hardware oder Pauls Aktion):
+
+1. **Zündung→Erstbild-Messung wiederholen**: Der Reconnect-Fix sollte das Verhalten nach einem Radio-Restart verbessern. Die Messung mit den Marks (`GD_SERVER_UP`, `GD_HANDSHAKE`, `GD_FIRST_PICTURE`) muss wiederholt werden, um zu sehen, ob das Ziel < 1 s nach Verbindung erreicht wird.
+
+2. **Hell/Dunkel visuell prüfen**: Die Tokens sind definiert und die Theme-Logik ist implementiert (`Theme.kt` nutzt `Tokens.DARK` und `Tokens.LIGHT`). Die visuelle Prüfung auf dem Gerät steht aus — beide Themes sollten mit `scripts/shot.sh` gerendert und verglichen werden.
+
+3. **Paul-Aufgaben** (kann nicht vom PC aus getestet werden):
+   - Benachrichtigungszugriff am Handy freigeben
+   - 12f-Realtests (gesprochene Frage → SPEAKING, Lenkradtaste im Auto, Ducking)
+   - Tastatur-Optik aus 12e prüfen
+
+**Was der Agent weiter tun kann**:
+- Weitere hartcodierte Werte in den car/-Dateien prüfen (die gefundenen sind eher layout-spezifisch: Progress-Bar-Höhen, Scroll-Offsets, Banner-Breite — keine kritischen Design-Tokens)
+- Den Abschlussbericht finalisieren, sobald die Messungen vorliegen
+
+---
+
+## Zusammenfassung
+
+**Phase 12g ist teilweise abgeschlossen**:
+- ✅ Reconnect-Fix implementiert und committed
+- ✅ Token-Politur für kritische Werte (Touch-Targets) gemacht
+- ✅ tokens.json exportiert und synchron
+- ⚠️ Zündung→Erstbild-Messung muss mit dem neuen Code wiederholt werden
+- ⚠️ Hell/Dunkel visuelle Prüfung steht aus
+- ⚠️ Paul-Aufgaben warten auf seine Aktion
+
+Der Branch `v2-direkt` ist ready für die nächsten Tests auf der Hardware.
