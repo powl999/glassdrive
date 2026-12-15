@@ -38,3 +38,12 @@ Jede Entscheidung mit Datum und Grund. Neueste unten.
 - **Inter** (OFL) als einzige Schrift, variabel 400–600, Latin-Subset 121 KB. **Lucide** (ISC) als Icon-Satz, per Skript in Vektoren mit einheitlichem Strich umgewandelt.
 - **Akzent dunkel #4A78EC** statt helleren Blaus: weiße Schrift auf hellerem Blau hätte nur 2,8:1 Kontrast.
 - **Musterbilder auf dem K30** gerendert (Handy offline, kein Emulator); der Offscreen-Renderer funktioniert auf jedem Gerät mit Android 12+.
+
+## 15.12.2026 – Assistent (12f)
+
+- **Assistent läuft am Handy, nicht am Radio:** Start per System-Intent (`ACTION_VOICE_COMMAND`, Rückfall `ACTION_ASSIST`) aus der GlassDrive-Oberfläche; Mikrofon ist das Handys, die Antwort läuft über den Handy-Ton (im Auto via A2DP zum Radio). Das Radio zeigt nur die Phase. Grund: kein eigenes Mikrofon/Kein Ton-Mitschnitt nötig, funktioniert wie gewohnt wie bei Android Auto.
+- **BAL-Blocke gemessen und umgangen:** Hintergrund-Start war blockiert (`callingUidHasVisibleActivity: false`, weil die Auto-Oberfläche auf einem privaten VirtualDisplay hängt). Fix: „Über anderen Apps einblenden" (`SYSTEM_ALERT_WINDOW`) + 1×1-px-Overlay-Fenster vor dem Start → 0 BAL-Blockaden, HandsFree aktiv (gemessen am Nothing A059P). Paul freigibt die Erlaubnis einmal (PhoneSetup führt hin).
+- **Phasen-Tracking per Polling, nicht per Callback:** Fokus-Callbacks traf am Nothing OS nie ein (System-Hardening „AudioHardening focus request … would be ignored"), der `AudioPlaybackCallback` feuert nur bei Änderungen (stille Sitzung = nichts). Verlässlich: `activeRecordingConfigurations` (Mikrofon aktiv → LISTENING) und `activePlaybackConfigurations` gegen die Start-Baseline (neuer Usage → SPEAKING), 400-ms-Poll; Fokus bleibt als Bonus eingebaut. „Denkt" ist vom Handy aus nicht einzeln sichtbar und läuft in LISTENING mit.
+- **Ende der Sitzung:** nach 6 s Ruhe seit dem letzten Observablen oder 60 s nichts Observables; `launch()` setzt vorher sauber zurück (keine hängende Phase, Taste bleibt bedienbar).
+- **Lenkradtaste:** NeoKit `KeyRouter` leitet `KeyAction.VOICE` (Defaults 231/219/84) nur dann ans Handy (`GdWire.KEY`, KEY_UP), solange GlassDrive streamt; sonst bleibt der alte Dongle-Weg. Das Handy reagiert auf KEY_UP (Vertrag).
+- **Ducking:** eigener `GAIN_TRANSIENT_MAY_DUCK`-Antrag beim Start senkt laufende Musik während des Assistenten.

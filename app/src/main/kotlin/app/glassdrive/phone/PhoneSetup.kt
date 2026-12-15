@@ -48,6 +48,9 @@ object PhoneSetup {
             runCatching { a.startActivity(Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${a.packageName}"))) }
                 .onFailure { a.startActivity(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
+        l += Perm(R.drawable.gd_mic, "Über anderen Apps einblenden",
+            "Erlaubt GlassDrive, den Sprachassistenten zu starten, während das Handy in der Hosentasche liegt. Ohne diese Erlaubnis blockiert Android den Start aus dem Hintergrund (getestet: BAL_BLOCK).",
+            SysSettings.canDrawOverlays(a)) { openOverlaySettings(a) }
         return l
     }
 
@@ -63,6 +66,12 @@ object PhoneSetup {
         val detail = Intent(SysSettings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(SysSettings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn)
         runCatching { a.startActivity(detail) }.onFailure { a.startActivity(Intent(SysSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         Toast.makeText(a, "„GlassDrive“ einschalten. Android warnt allgemein vor diesem Zugriff; GlassDrive zeigt Nachrichten nur im Auto.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun openOverlaySettings(a: Activity) {
+        runCatching { a.startActivity(Intent(SysSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}"))) }
+            .onFailure { a.startActivity(Intent(SysSettings.ACTION_MANAGE_OVERLAY_PERMISSION)) }
+        Toast.makeText(a, "„Über anderen Apps einblenden“ für GlassDrive erlauben — ohne diese Erlaubnis kann Android den Assistenten nicht aus dem Hintergrund starten.", Toast.LENGTH_LONG).show()
     }
 
     private fun ignoringBattery(a: Activity) = a.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(a.packageName)

@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.glassdrive.R
+import app.glassdrive.assist.Assist
 import app.glassdrive.core.design.Tokens
 import app.glassdrive.core.design.Tokens.Space
 import app.glassdrive.core.wire.GdWire
@@ -58,6 +59,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private val messagesBadge = Badge(ctx)
     private var unobserve = ArrayList<() -> Unit>()
     private var coverKey: String? = null
+    private lateinit var assistPill: GlassPanel
+    private lateinit var assistPillText: Label
 
     init {
         addView(backdrop, LayoutParams(-1, -1))
@@ -67,6 +70,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         backdrop.addView(row, LayoutParams(-1, -1))
         addView(sheetLayer, LayoutParams(-1, -1))
         addView(bannerLayer, LayoutParams(-1, -1))
+        // assistant phase pill (12f): bottom centre, calm glass, only while the assistant runs
+        assistPillText = Label(ctx, Tokens.Type.LABEL).apply {
+            setPadding(ctx.dp(Space.M), ctx.dp(Space.S), ctx.dp(Space.M), ctx.dp(Space.S))
+        }
+        assistPill = GlassPanel(ctx, Tokens.Radius.PILL, GlassDrawable.Tone.FLOAT).apply {
+            addView(assistPillText, LayoutParams(-2, -2).apply { gravity = Gravity.CENTER })
+            visibility = GONE
+        }
+        addView(assistPill, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = ctx.dp(Space.L) })
         sheetLayer.visibility = GONE
         show(startPage, animate = false)
     }
@@ -78,6 +91,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         unobserve += NotifyHub.observe { setUnread(NotifyHub.unread) }
         // no banner on the messages page itself: the list shows the new message right away
         unobserve += NotifyHub.onBanner { m -> if (current != PAGE_MESSAGES) banner.show(m) }
+        unobserve += Assist.observe { p -> updateAssistPill(p) }
         setUnread(NotifyHub.unread)
         tickClock()
         updateCover()
@@ -230,6 +244,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     // ------------------------------------------------------------------ keys from the radio
+
+    /** 12f: calm pill with the assistant phase (OFF hides it). Main thread. */
+    private fun updateAssistPill(p: Assist.Phase) {
+        assistPillText.text = when (p) {
+            Assist.Phase.OFF -> ""
+            Assist.Phase.LISTENING -> "Assistent hört zu…"
+            Assist.Phase.SPEAKING -> "Assistent spricht…"
+        }
+        assistPill.visibility = if (p == Assist.Phase.OFF) GONE else VISIBLE
+    }
 
     private fun key(code: Int, action: Int): Boolean {
         if (action != GdWire.KEY_UP) return code in HANDLED
