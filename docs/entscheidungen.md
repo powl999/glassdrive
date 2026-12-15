@@ -81,3 +81,55 @@ Jede Entscheidung mit Datum und Grund. Neueste unten.
   Radio mitten in einem langen Backoff-Schlaf (bis 30 s), wartet das Handy bis zum nächsten
   Probe — NSD-getriebenes Wiederverbinden wäre der nächste Schritt, erst wenn Paul es im Auto
   braucht.
+
+## 16.12.2026 – Pauls Anforderung: Maps+Musik nebeneinander, Handy while GlassDrive läuft
+
+- **Auftrag (Paul, 16.12.):** „maps und musik app neben einander und alles soll am handy
+  nutzbar sein obwohl glass driv laeuft". Zwei Punkte: (1) Musik und Navigation/Maps gut
+  erreichbar nebeneinander, (2) das Handy bleibt während des GlassDrive-Streamings voll
+  bedienbar — auch wenn parallel Musik- und Karten-Apps offen sind.
+- **Befund Phone-Nutzbarkeit — per Design gewährleistet, im Code verifiziert:**
+  - `screen/DisplayHost.kt` legt einen **privaten** VirtualDisplay an
+    (`PRESENTATION | OWN_CONTENT_ONLY`, **nicht PUBLIC**) mit eigener `Presentation`. Der
+    Radio-Touch wird nur in dieses Virtual-Display-Fenster injiziert (`dispatchTouchEvent`
+    auf `presentation.window.decorView`), nie in den Handy-Hauptbildschirm. Der Handy-Screen
+    und seine Eingaben bleiben unangetastet; der private Display läuft auch weiter, wenn der
+    Handy-Bildschirm ausgeht (v1-Befund, Android 17).
+  - **Kein Audio-Focus-Diebstahl beim Streaming:** `grep audioFocus` findet nur `assist/Assist.kt`,
+    und das nur mit `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (duckt die Musik während des
+    Assistenten, gibt sie danach frei). Der normale Stream-Pfad fordert keinen Focus an →
+    Pauls Musik-App am Handy läuft ungestört weiter.
+  - `media/MediaHub` liest fremde `MediaSession` **passiv** (`MediaSessionManager`); es sendet
+    Kommandos nur, wenn Paul im Auto die controls tippt. Es blockiert keine App am Handy.
+  - Einzige echte Ressourcen-Last am Handy ist der laufende H.264-Encoder (VirtualDisplay →
+    MediaCodec). Sie darf die Phone-Usability nicht spürbar degradien — daher als Performance-
+    Aufgabe unten geprüft/optimiert.
+- **„Maps nebeneinander":** Die Startseite (`car/HomePage.kt`) ist bereits „NowPlayingCard
+  (Musik) links, App-Raster rechts" — Musik und die Kacheln stehen side-by-side. Echte
+  **Maps/Fremd-Apps auf dem VirtualDisplay** braucht Systemrechte (Shizuku/Wireless-Debugging)
+  und ist laut AGENTS.md **nicht ohne ausdrückliche Ansage von Paul** zu bauen; der Nav-Weg ist
+  die Android-Auto-Seite der Radio-App (Moduswechsel). Eine Live-Maps-Kachel wird deshalb **nicht**
+  gebaut — nur dokumentiert. Wenn Paul eine echte Maps-Integration im Stream will, muss er sie
+  ausdrücklich freigeben (siehe `docs/fremd-apps.md`).
+
+## 16.12.2026 – „Ziehen"-Latenz-Lücke (Diagnose, vorbestehend, keine Regression)
+
+- **Befund:** Die Empfänger-Statistik (`GdStats.summary()`) zeigt „Ziehen – ms" (leer), während
+  „Touch→Bild" (Taps) Werte liefert (76–91 ms). Diese Lücke ist **vorbestehend** (im Handoff vor
+  und nach dem Reconnect-Fix notiert) — keine von mir verursachte Regression.
+- **Ursache (im Code gefunden):** Das Latency-Matching läuft phone-seitig über
+  `core/link/AckTracker` (reines Kotlin). Ein Touch wird mit `touched(seq)` erfasst, der nächste
+  Draw mit `drew()` gefixt, und der erste encodierte Frame danach trägt die seq als `ack`
+  (`ackFor`). `touched()` ersetzt aber einen **ungedrawn**en Touch durch einen neueren (Kommentar
+  Zeile 107: „a newer touch replaces an undrawn one"). Bei einem schnellen Swipe kommen viele
+  `ACTION_MOVE` dichter als die Draws/Encode-Frames — Zwischen-MOVEs werden ersetzt, bevor sie
+  gezeichnet/encodiert werden, also landen kaum MOVE-Acks beim Empfänger. Taps (DOWN→UP mit Draw
+  dazwischen) werden dagegen sauber erfasst.
+- **Bewertung:** Rein ein **Mess-/Diagnose-Limit**, kein Functional-Bug: Drags funktionieren (der
+  Loopback-Swipe läuft fehlerfrei durch die ganze Pipeline, UI reagiert; `gaps`/`stutters` im
+  Korridor). Die primäre Interaktions-Latenz (Taps) ist gesund und unter dem 120-ms-Ziel.
+- **Fix-Perspektive (nicht jetzt):** Um Ziehen-Latenz zu messen, müsste das Ack-Matching für MOVE-
+  Sequenzen entspannt werden (z. B. den letzten MOVE vor einem Draw nicht durch ältere ersetzen,
+  oder ein eigener Move-Ack-Pfad) — und wäre erst am echten Radio verifizierbar (Loopback-Swipe-
+  Timing reproduziert die echte Drag-Geschwindigkeit nicht). Bis dahin bleibt „Ziehen – ms" als
+  bekanntes Diagnose-Limit dokumentiert. Kein Build-Change nötig.

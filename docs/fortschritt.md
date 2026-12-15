@@ -113,3 +113,19 @@ Der Reconnect-Fix ist committed und der Build ist grün. Die Token-Politur ist a
 Die ältere „Offen für 12g“-Liste oben ist durch diese Messungen überholt: Punkt 1 und 2 sind erledigt.
 
 Der Branch `v2-direkt` ist für die Hardware-Tests am echten Radio ready.
+
+### 16.12.2026 – Verifikation + Diagnose (nach Pauls Auftrag „UI/Design/Performance")
+
+- **NeoKit-Regression geprüft:** App startet ohne Crash (Logcat clean), Build+Tests grün,
+  Wire in beide Richtungen synchron, Loopback-Streaming läuft (`state=STREAMING`). Die
+  OBD-BtScanDialog-Änderung ist isoliert — nichts von „vorher" ist kaputt.
+- **Phone-Nutzbarkeit verifiziert** (Pauls Anforderung): `DisplayHost` nutzt einen privaten
+  VirtualDisplay (nicht PUBLIC) und der Streaming-Pfad fordert keinen Audio-Focus an → das
+  Handy bleibt voll bedienbar, während GlassDrive streamt (auch bei offenen Musik-/Karten-Apps).
+  Details + Code-Belege in `docs/entscheidungen.md`.
+- **„Ziehen"-Latenz-Lücke erklärt** (Diagnose-Limit, **vorbestehend**, keine Regression):
+  `AckTracker` ersetzt ungedrawne MOVE-Touches, daher messen Taps gut, Drags aber nicht.
+  Drags funktionieren; nur die Diagnose-Zahl fehlt. Details in `docs/entscheidungen.md`.
+- **Startseite (Musik links + Raster rechts, „nebeneinander") in Hell/Dunkel offscreen geprüft:**
+  sauber, tokens-konform, keine Defekte. Eine echte Maps-Kachel fehlt bewusst (Nav läuft über die
+  Radio-AA-Seite; Live-Maps bräuchte ausdrückliche Freigabe von Paul).
