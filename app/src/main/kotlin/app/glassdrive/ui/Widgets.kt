@@ -118,7 +118,7 @@ class GlassButton(
 fun roundButton(ctx: Context, icon: Int, sizeDp: Int = Tokens.Touch.MIN, style: GlassButton.Style = GlassButton.Style.SECONDARY, onClick: () -> Unit) =
     GlassButton(ctx, icon, null, style, sizeDp, onClick).also { it.layoutParams = LinearLayout.LayoutParams(ctx.dp(sizeDp), ctx.dp(sizeDp)) }
 
-/** List row: leading icon, title + subtitle, optional trailing view. At least 64 dp high. */
+/** List row: leading icon, title + subtitle, optional trailing view. At least Touch.MIN high. */
 @SuppressLint("ViewConstructor")
 class ListRow(ctx: Context, icon: Int?, title: String, subtitle: String? = null, trailing: View? = null, onClick: (() -> Unit)? = null) : LinearLayout(ctx) {
     val glass = GlassDrawable(ctx.dpf(Tokens.Radius.M), ctx.resources.displayMetrics.density, GlassDrawable.Tone.CLEAR, Theme.isCar(ctx))
@@ -128,7 +128,7 @@ class ListRow(ctx: Context, icon: Int?, title: String, subtitle: String? = null,
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = ctx.dp(64)
+        minimumHeight = ctx.dp(Tokens.Touch.MIN)
         setPadding(ctx.dp(Tokens.Space.M), ctx.dp(Tokens.Space.XS), ctx.dp(Tokens.Space.M), ctx.dp(Tokens.Space.XS))
         background = glass
         if (icon != null) addView(Icon(ctx, icon, Tokens.IconSize.M, Label.Role.SECONDARY), LayoutParams(ctx.dp(Tokens.IconSize.M), ctx.dp(Tokens.IconSize.M)).apply { rightMargin = ctx.dp(Tokens.Space.M) })
@@ -172,9 +172,9 @@ class Chip(ctx: Context, text: String, icon: Int? = null, onClick: (() -> Unit)?
 class Badge(ctx: Context) : Label(ctx, Tokens.Type.MICRO, Role.ON_ACCENT) {
     init {
         gravity = Gravity.CENTER
-        minWidth = ctx.dp(22); minHeight = ctx.dp(22)
-        setPadding(ctx.dp(6), 0, ctx.dp(6), 0)
-        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.dpf(11); setColor(Theme.palette(ctx).accent) }
+        minWidth = ctx.dp(Tokens.IconSize.S); minHeight = ctx.dp(Tokens.IconSize.S)
+        setPadding(ctx.dp(Tokens.Space.XS), 0, ctx.dp(Tokens.Space.XS), 0)
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.dpf(Tokens.Radius.XS.toFloat() / 2); setColor(Theme.palette(ctx).accent) }
     }
     fun count(n: Int) { text = if (n > 99) "99+" else "$n"; visibility = if (n > 0) VISIBLE else GONE }
 }
@@ -200,7 +200,7 @@ class Toggle(ctx: Context, on: Boolean, private val onChange: (Boolean) -> Unit)
     private val knob = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(context.dp(68), context.dp(Tokens.Touch.MIN))
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(context.dp(Tokens.IconSize.XL), context.dp(Tokens.Touch.MIN))
 
     init {
         setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_UP) set(!this.on, true); true }

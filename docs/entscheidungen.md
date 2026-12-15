@@ -47,3 +47,9 @@ Jede Entscheidung mit Datum und Grund. Neueste unten.
 - **Ende der Sitzung:** nach 6 s Ruhe seit dem letzten Observablen oder 60 s nichts Observables; `launch()` setzt vorher sauber zurück (keine hängende Phase, Taste bleibt bedienbar).
 - **Lenkradtaste:** NeoKit `KeyRouter` leitet `KeyAction.VOICE` (Defaults 231/219/84) nur dann ans Handy (`GdWire.KEY`, KEY_UP), solange GlassDrive streamt; sonst bleibt der alte Dongle-Weg. Das Handy reagiert auf KEY_UP (Vertrag).
 - **Ducking:** eigener `GAIN_TRANSIENT_MAY_DUCK`-Antrag beim Start senkt laufende Musik während des Assistenten.
+
+## 15.12.2026 – Reconnect-Fix und Token-Politur (12g)
+
+- **Reconnect-Logik in StreamService korrigiert**: Der Backoff wurde nur zurückgesetzt, wenn die Verbindung > 30 s hielt — nach einem kurzen Radio-Restart stand das Handy also auf einem langen Backoff-Schlaf statt den neuen NSD-Namen sofort zu suchen. Jetzt wird der Backoff zurückgesetzt, wenn die Verbindung < 30 s hielt (kurzer Neustart → schnell wieder verbinden).
+- **Beide Transports parallel probieren**: `openConn()` wähnte nur einen Transport (`effectiveTransport()` liefert einen Wert) — p2p und lan schlossen sich aus. Der K30 baute die p2p-Gruppe, das Handy suchte aber im LAN. Neue Methode `openConnBoth()`: USB zuerst (wenn verfügbar), dann LAN und P2P parallel mit threads; der erste, der antwortet, gewinnt. Timeout 25 s für alle Transports zusammen.
+- **Hartcodierte Werte in Widgets.kt durch Tokens ersetzt**: `minimumHeight = ctx.dp(64)` → `Tokens.Touch.MIN`, Badge-Größen (22, 6, 11) → `Tokens.IconSize.S` und `Tokens.Space.XS`, Toggle-Breite (68) → `Tokens.IconSize.XL`. Regel: Farben/Abstände/Radii/Schriften nur aus Tokens/Theme, nie hartcodiert.

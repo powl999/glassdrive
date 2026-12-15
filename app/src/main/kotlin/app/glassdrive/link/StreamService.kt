@@ -73,7 +73,7 @@ class StreamService : Service(), PhoneSession.Listener {
             val t0 = SystemClock.elapsedRealtime()
             try {
                 Status.set(Status.State.CONNECTING, describeTransport())
-                val conn = openConn()
+                val conn = openConnBoth()
                 Status.set(Status.State.HANDSHAKE, conn.kind)
                 val s = PhoneSession(conn, app.settings.pairCode, phoneInfo(), this)
                 session = s
@@ -84,7 +84,11 @@ class StreamService : Service(), PhoneSession.Listener {
                 Status.set(Status.State.WAITING, e.message ?: e.javaClass.simpleName)
             }
             session = null
-            if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt > 30_000) backoff.reset()
+            // Reset backoff if we had a successful connection recently (< 30 s ago)
+            // This handles radio restarts: the phone should retry quickly, not wait for long backoff
+            if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt < 30_000) {
+                backoff.reset()
+            }
             connectedAt = 0
             if (!wanted) break
             val d = backoff.next()
@@ -100,27 +104,80 @@ class StreamService : Service(), PhoneSession.Listener {
         while (wanted && SystemClock.elapsedRealtime() < end) Thread.sleep(100)
     }
 
-    private fun describeTransport() = when (effectiveTransport()) { "p2p" -> "Wi-Fi Direct"; "lan" -> "WLAN ${app.settings.lanHost}"; "usb" -> "USB"; else -> "?" }
-
-    private fun effectiveTransport(): String {
-        val t = app.settings.transport
-        if (t != "auto") return t
+    private fun describeTransport(): String {
+        val acc = AccessoryConn.find(this)
+        if (acc != null) return "USB"
+        val hasLan = app.settings.lanHost.isNotEmpty()
+        val hasP2p = PairCode.isValid(app.settings.pairCode)
         return when {
-            AccessoryConn.find(this) != null -> "usb"
-            PairCode.isValid(app.settings.pairCode) -> "p2p"
-            app.settings.lanHost.isNotEmpty() -> "lan"
-            else -> "none"
+            hasLan && hasP2p -> "WLAN + Wi-Fi Direct"
+            hasLan -> "WLAN ${app.settings.lanHost}"
+            hasP2p -> "Wi-Fi Direct"
+            else -> "?"
         }
     }
 
-    private fun openConn(): Conn = when (effectiveTransport()) {
-        "usb" -> AccessoryConn.open(this, AccessoryConn.find(this) ?: throw IOException(getString(R.string.err_no_usb_radio)))
-        "lan" -> Lan.open(this, app.settings.lanHost, app.settings.lanPort)
-        "p2p" -> {
-            if (!PairCode.isValid(app.settings.pairCode)) throw IOException(getString(R.string.err_no_code))
-            (p2p ?: P2pLink(this).also { p2p = it }).connect(app.settings.pairCode).also { Status.p2pJoinMs = p2p?.lastJoinMs ?: 0 }
+    /** Try USB first, then LAN and P2P in parallel; return the first that connects. */
+    private fun openConnBoth(): Conn {
+        // USB is fastest if available
+        val acc = AccessoryConn.find(this)
+        if (acc != null) {
+            try {
+                return AccessoryConn.open(this, acc)
+            } catch (e: Exception) {
+                L.w("service", "USB failed, trying wireless", e)
+            }
         }
-        else -> throw IOException(getString(R.string.err_not_set_up))
+        
+        // Try LAN and P2P in parallel
+        val results = mutableListOf<Pair<Conn?, Exception?>>()
+        val threads = mutableListOf<Thread>()
+        
+        // LAN thread
+        if (app.settings.lanHost.isNotEmpty()) {
+            val t = thread(name = "gd-lan") {
+                try {
+                    val conn = Lan.open(this, app.settings.lanHost, app.settings.lanPort)
+                    results.add(Pair(conn, null))
+                } catch (e: Exception) {
+                    results.add(Pair(null, e))
+                }
+            }
+            threads.add(t)
+        }
+        
+        // P2P thread
+        if (PairCode.isValid(app.settings.pairCode)) {
+            val t = thread(name = "gd-p2p") {
+                try {
+                    val link = p2p ?: P2pLink(this).also { p2p = it }
+                    val conn = link.connect(app.settings.pairCode)
+                    Status.p2pJoinMs = link.lastJoinMs
+                    results.add(Pair(conn, null))
+                } catch (e: Exception) {
+                    results.add(Pair(null, e))
+                }
+            }
+            threads.add(t)
+        }
+        
+        if (threads.isEmpty()) throw IOException(getString(R.string.err_not_set_up))
+        
+        // Wait for first successful connection (max 25 s)
+        val deadline = SystemClock.elapsedRealtime() + 25_000
+        var winner: Conn? = null
+        
+        while (SystemClock.elapsedRealtime() < deadline && winner == null) {
+            Thread.sleep(100)
+            synchronized(results) {
+                winner = results.firstOrNull { it.first != null }?.first
+            }
+        }
+        
+        // Wait for all threads to finish
+        threads.forEach { it.join(5_000) }
+        
+        return winner ?: throw IOException("no transport connected: ${results.mapNotNull { it.second }.joinToString()}")
     }
 
     private fun phoneInfo() = mapOf(
