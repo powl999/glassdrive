@@ -20,6 +20,8 @@ class VideoEncoder(
     private val fps: Int,
     kbps: Int,
     private val sink: Sink,
+    /** Plain configuration without the tuning keys: fallback for encoders that accept them but then stay silent. */
+    val safe: Boolean = false,
 ) {
     interface Sink {
         fun onConfig(data: ByteArray)
@@ -40,25 +42,28 @@ class VideoEncoder(
             setInteger(MediaFormat.KEY_BIT_RATE, kbps * 1000)
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-            setInteger(MediaFormat.KEY_LEVEL, if (width * height > 1280 * 720) MediaCodecInfo.CodecProfileLevel.AVCLevel41 else MediaCodecInfo.CodecProfileLevel.AVCLevel31)
-            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            setInteger(MediaFormat.KEY_PRIORITY, 0)                 // real time
-            setInteger(MediaFormat.KEY_OPERATING_RATE, fps)
+            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())   // input surface drops frames above this
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
             setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
-            setInteger(MediaFormat.KEY_LATENCY, 1)
+        }
+        if (!safe && !forceSafe) {
+            fun opt(key: String, set: () -> Unit) { if (key !in skip) set() }
+            opt("profile") { f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline) }
+            opt("level") { f.setInteger(MediaFormat.KEY_LEVEL, if (width * height > 1280 * 720) MediaCodecInfo.CodecProfileLevel.AVCLevel41 else MediaCodecInfo.CodecProfileLevel.AVCLevel31) }
+            opt("bframes") { f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0) }
+            opt("priority") { f.setInteger(MediaFormat.KEY_PRIORITY, 0) }                 // real time
+            opt("oprate") { f.setInteger(MediaFormat.KEY_OPERATING_RATE, fps) }
+            opt("latency") { f.setInteger(MediaFormat.KEY_LATENCY, 1) }
         }
         val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        lowLatency = caps.isFeatureSupported("low-latency")
+        lowLatency = !safe && !forceSafe && "lowlat" !in skip && caps.isFeatureSupported("low-latency")
         if (lowLatency) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         surface = codec.createInputSurface()
         codec.start()
         thread(name = "gd-encoder", isDaemon = true) { drain() }
-        L.i("encoder", "$name ${width}x$height@$fps $kbps kbit/s lowLatency=$lowLatency")
+        L.i("encoder", "$name ${width}x$height@$fps $kbps kbit/s lowLatency=$lowLatency${if (safe || forceSafe) " (plain config)" else ""}")
     }
 
     private fun drain() {
@@ -75,6 +80,7 @@ class VideoEncoder(
                 }
                 codec.releaseOutputBuffer(i, false)
                 if (info.size <= 0) continue
+                outputs++
                 if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) sink.onConfig(buf.copyOf(info.size))
                 else sink.onFrame(info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0, buf, info.size)
             }
@@ -87,8 +93,18 @@ class VideoEncoder(
         codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
     }
 
+    /** Number of encoded frames so far (watchdog: an encoder that never delivers gets replaced). */
+    @Volatile var outputs = 0L; private set
+
     fun setBitrate(kbps: Int) = runCatching {
         codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000) })
+    }
+
+    companion object {
+        /** Debug switch: always use the plain configuration. */
+        @Volatile var forceSafe = false
+        /** Debug: tuning keys to leave out (maxfps, profile, level, bframes, priority, oprate, latency, lowlat). */
+        @Volatile var skip: Set<String> = emptySet()
     }
 
     fun release() {

@@ -59,5 +59,14 @@ class LinkMathTest {
         assertEquals(7, a.ackFor(300))        // newest touch wins
         a.touched(8, 1_000); a.drew(1_000 + 300_000_000L)
         assertEquals(0, a.ackFor(2_000_000_000L))   // no visible reaction within 250 ms: not measured
+        // drag: moves arrive faster than frames are encoded; drawn moves still get acked
+        a.touched(10, 3_000); a.drew(3_010)
+        a.touched(11, 3_016)                          // next move before the frame of 10 is out
+        assertEquals(10, a.ackFor(3_020))
+        a.drew(3_030); a.touched(12, 3_032)
+        assertEquals(11, a.ackFor(3_040))
+        assertEquals(0, a.ackFor(3_050))              // 12 not drawn yet
+        a.drew(3_060)
+        assertEquals(12, a.ackFor(3_070))
     }
 }

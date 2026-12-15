@@ -28,6 +28,14 @@ import app.glassdrive.core.wire.Touch
  * Flags: PRESENTATION | OWN_CONTENT_ONLY | DESTROY_CONTENT_ON_REMOVAL and not PUBLIC. A private
  * display is not switched off when the phone screen goes off (v1 finding, Android 17).
  */
+/**
+ * Ask the system for a 30 Hz virtual display (Android 14+)? Off: on the K30 (Android 15) such a
+ * display sporadically never reached its surface (about every second start, encoder and
+ * ImageReader alike); without it 8 of 8 starts worked. The encoder input caps the rate instead
+ * (KEY_MAX_FPS_TO_ENCODER). Switchable for tests: DebugReceiver do=rr v=1.
+ */
+@Volatile var requestRefreshRate = false
+
 class DisplayHost(
     private val ctx: Context,
     val width: Int,
@@ -43,11 +51,14 @@ class DisplayHost(
     private val display: VirtualDisplay
     private var presentation: Presentation? = null
     private var downTime = 0L
+    /** UI draws so far (diagnostics). */
+    @Volatile var draws = 0L; private set
+    val displayId get() = display.display.displayId
 
     init {
         val dm = ctx.getSystemService(DisplayManager::class.java)
         val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or FLAG_DESTROY_CONTENT_ON_REMOVAL
-        display = if (Build.VERSION.SDK_INT >= 34) {
+        display = if (Build.VERSION.SDK_INT >= 34 && requestRefreshRate) {
             dm.createVirtualDisplay(VirtualDisplayConfig.Builder("GlassDrive car", width, height, dpi)
                 .setSurface(surface).setFlags(flags).setRequestedRefreshRate(fps.toFloat()).build(), null, null) ?: error("no virtual display")
         } else {
@@ -60,7 +71,7 @@ class DisplayHost(
                 addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
             }
             p.setContentView(content(p.context))
-            if (onDraw != null) p.window?.decorView?.viewTreeObserver?.addOnDrawListener { onDraw.invoke() }
+            p.window?.decorView?.viewTreeObserver?.addOnDrawListener { draws++; onDraw?.invoke() }
             p.show()
             presentation = p
         }
@@ -89,6 +100,9 @@ class DisplayHost(
         v.invalidate()
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) invalidateAll(v.getChildAt(i))
     }
+
+    /** Points the display at another encoder surface (encoder replaced) without rebuilding the UI. */
+    fun setSurface(s: Surface) = runOnMain { display.surface = s; redraw() }
 
     fun release() {
         runOnMain { runCatching { presentation?.dismiss() }; presentation = null; display.release() }

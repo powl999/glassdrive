@@ -97,24 +97,28 @@ class RateMeter(private val windowMs: Long = 1_000) {
  * -> ack-frame-shown on its own clock.
  */
 class AckTracker(private val maxWaitNs: Long = 250_000_000L) {
+    // newest touch that has not been drawn yet
     private var pendingSeq = 0
     private var touchedAtNs = 0L
-    private var drawnAtNs = -1L
+    // newest touch that has been drawn and waits for its encoded frame
+    private var drawnSeq = 0
+    private var drawnAtNs = 0L
 
-    @Synchronized fun touched(seq: Int, nowNs: Long) { pendingSeq = seq; touchedAtNs = nowNs; drawnAtNs = -1 }
+    /** A newer touch replaces an undrawn one, but never one that is already drawn (else a drag would never be measured). */
+    @Synchronized fun touched(seq: Int, nowNs: Long) { pendingSeq = seq; touchedAtNs = nowNs }
 
     /** The UI drew a frame. A touch without a draw within [maxWaitNs] showed nothing: forget it. */
     @Synchronized fun drew(nowNs: Long) {
-        if (pendingSeq == 0 || drawnAtNs >= 0) return
-        if (nowNs - touchedAtNs > maxWaitNs) { pendingSeq = 0; return }
-        drawnAtNs = nowNs
+        if (pendingSeq == 0) return
+        if (nowNs - touchedAtNs <= maxWaitNs) { drawnSeq = pendingSeq; drawnAtNs = nowNs }
+        pendingSeq = 0
     }
 
     /** For an encoded frame captured at [captureNs]: returns the seq to ack, or 0. */
     @Synchronized fun ackFor(captureNs: Long): Int {
-        if (pendingSeq == 0 || drawnAtNs < 0 || captureNs < drawnAtNs) return 0
-        val s = pendingSeq
-        pendingSeq = 0; drawnAtNs = -1
+        if (drawnSeq == 0 || captureNs < drawnAtNs) return 0
+        val s = drawnSeq
+        drawnSeq = 0
         return s
     }
 }

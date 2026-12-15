@@ -30,6 +30,16 @@ class DebugReceiver : BroadcastReceiver() {
             }
             "start" -> StreamService.start(ctx, "debug")
             "stop" -> StreamService.stop(ctx)
+            "status" -> {
+                val s = app.glassdrive.link.Status.session; val sc = app.glassdrive.link.Status.screen
+                resultData = "state=${app.glassdrive.link.Status.state} enc=${sc?.encodedFrames} sent=${s?.framesSent} dropped=${s?.framesDropped} queue=${s?.queueLength} kbps=${sc?.rate?.kbps} draws=${sc?.draws} display=${sc?.displayId} visible=${app.glassdrive.car.CarState.visible}"
+                return
+            }
+            "rr" -> app.glassdrive.screen.requestRefreshRate = i.getStringExtra("v") != "0"
+            "enc" -> {
+                app.glassdrive.screen.VideoEncoder.forceSafe = i.getStringExtra("v") == "plain"
+                app.glassdrive.screen.VideoEncoder.skip = i.getStringExtra("skip")?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+            }
             "ui" -> CarUi.mode = i.getStringExtra("mode") ?: "car"
             "driving" -> CarState.setDriving(i.getStringExtra("v") == "1")
             "night" -> CarState.setNight(i.getStringExtra("v")?.let { it == "1" })
