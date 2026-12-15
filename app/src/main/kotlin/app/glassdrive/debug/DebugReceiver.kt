@@ -28,7 +28,15 @@ class DebugReceiver : BroadcastReceiver() {
                 i.getStringExtra("host")?.let { s.lanHost = it }
                 i.getStringExtra("port")?.toIntOrNull()?.let { s.lanPort = it }
             }
-            "start" -> StreamService.start(ctx, "debug")
+            "start" -> {
+                StreamService.start(ctx, "debug")
+                // safety for tests on a phone reached over wireless adb: stop by itself after N seconds
+                main.removeCallbacks(autoStop)
+                i.getStringExtra("stopAfter")?.toLongOrNull()?.let { s ->
+                    autoStop = Runnable { StreamService.stop(ctx.applicationContext) }
+                    main.postDelayed(autoStop, s * 1000)
+                }
+            }
             "stop" -> StreamService.stop(ctx)
             "status" -> {
                 val s = app.glassdrive.link.Status.session; val sc = app.glassdrive.link.Status.screen
@@ -55,5 +63,10 @@ class DebugReceiver : BroadcastReceiver() {
             }
         }
         resultData = "ok $cmd"
+    }
+
+    companion object {
+        private val main = android.os.Handler(android.os.Looper.getMainLooper())
+        private var autoStop = Runnable {}
     }
 }

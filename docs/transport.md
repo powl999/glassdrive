@@ -1,10 +1,9 @@
 # Transport (12a): Wie kommt das Bild aufs Radio?
 
-Stand 15.12.2026. **Wichtig:** Alle Messungen liefen auf dem Test-Tablet K30 (Android 15,
-1280 × 800) und dem PC. Pauls Handy (Nothing A059P, Android 17) war während der ganzen
-Phase nicht erreichbar (weder adb noch Ping), das ESSGOO-Radio ist hier nicht
-angeschlossen. Was davon auf Handy und Radio noch zu prüfen ist, steht unten unter
-„Offen“.
+Stand 15.12.2026. Gemessen mit dem Test-Tablet K30 (Android 15, 1280 × 800) als Radio, dem
+PC und – ab Messung 5 – **Pauls Handy** (Nothing A059P, Android 17, Encoder
+`c2.qti.avc.encoder`). Das ESSGOO-Radio ist hier nicht angeschlossen. Was noch offen ist, steht
+unten unter „Offen“.
 
 ## Ziele
 
@@ -40,13 +39,20 @@ Werkzeuge: `scripts/gd_pc.py` (PC als Handy oder Radio), `scripts/loopback-k30.s
 | 2 | **GlassDrive-App → 127.0.0.1 → NeoKit**, beides auf dem K30 | Testbild, 30 fps beim Bewegen | **68 / 82 ms** (n=36) | **53 ms** | **41 ms, 3** | 499 ms |
 | 3 | PC → Router → Heim-WLAN → K30 (RSSI −67 dBm), 5 Mbit/s | 28 fps, Daueranimation | 107 / 173 ms (n=38) | 79 ms | 86 ms, 22 | 259 ms |
 | 4 | wie 3, 3 Mbit/s | 30 fps | 141 / 206 ms (n=36) | 59 ms | 134 ms, 9 | 220 ms |
+| 5 | **Handy** → Heim-WLAN (Handy 5 GHz, K30 2,4 GHz) → K30 | Testbild | 113 / 149 ms (n=37) | 74 ms | 79 ms, 6 | 987 ms |
+| 6 | wie 5, mit WLAN-Sperre gegen Energiesparen | Testbild | **107 / 139 ms** (n=37) | 97 ms | 77 ms, 9 | **562 ms** |
+| 7 | **Handy → Wi-Fi Direct → K30** (Handy zugleich im 5-GHz-Heim-WLAN) | Testbild | 1614 / 3218 ms (n=32) | 2378 ms | 209 ms, 27 | 1134 ms |
 
 Dekodieren auf dem K30 (`c2.unisoc.avc.decoder`, Hardware): Median 11–25 ms.
 Messung 2 ist die ehrlichste für die Software: echter GlassDrive-Encoder
 (`c2.unisoc.avc.encoder`), echte Oberfläche, echter Empfänger. Das K30 macht dabei Handy-
 und Radio-Arbeit gleichzeitig, auf zwei Geräten ist das eher schneller.
 
-**Ergebnis:** Die Kette selbst erfüllt die Ziele mit Abstand (68 ms Median). Das Netz
+Verbindungsaufbau Handy → Radio (TCP + Anmeldung) über WLAN: 0,8 s. Wi-Fi Direct: Beitritt
+zur Gruppe ohne Dialog in 2,6 s.
+
+**Ergebnis:** Die Kette selbst erfüllt die Ziele mit Abstand (68 ms Median). Mit dem echten
+Handy über den Heim-Router: 107 ms Median, also im Ziel. Das Netz
 entscheidet: Über den Heim-Router (zwei Funkstrecken-Abschnitte, fremder Verkehr,
 Energiesparen des Tablets) schwankt es stark (p90 bis 206 ms, Ruckler). Deshalb braucht
 GlassDrive eine **direkte** Verbindung zwischen Handy und Radio.
@@ -90,6 +96,24 @@ Kanälen, wechselt der Funkchip hin und her (mehr Latenz).
 - Mit USB-Kabel stellt sich die Frage nicht: Der Dongle bleibt am einen Port, das Handy am
   anderen.
 
+## Wi-Fi Direct zuhause: Kanalwechsel
+
+Messung 7 ist unbrauchbar langsam (Ping 1,6 s, Abbrüche). Ursache: Das Handy hängt gleichzeitig
+im Heim-WLAN auf **5500 MHz** (Kanal 100, DFS), die Gruppe des Radios liegt auf 2412 MHz. Der
+Funkchip des Handys muss ständig zwischen beiden Kanälen wechseln. Auf denselben Kanal lässt
+sich die Gruppe nicht legen: Auf DFS-Kanälen darf kein Gruppenleiter senden (K30: „internal
+error“ bei 5500 MHz).
+
+Folgen:
+- **Im Auto** hat das Handy normalerweise kein WLAN offen → kein Kanalwechsel. Dort muss
+  Wi-Fi Direct neu gemessen werden (Paul, siehe „Offen“).
+- **Gleichzeitig kabelloses Android Auto** (Handy im Dongle-WLAN) und GlassDrive über Wi-Fi
+  Direct: derselbe Kanalwechsel, wenn Dongle-WLAN und Gruppe auf verschiedenen Kanälen liegen.
+  Praktisch heißt das: **nicht gleichzeitig**. Der Modus-Schalter im Radio trennt das eine,
+  bevor das andere startet.
+- Ist das Handy im Auto doch in einem WLAN (Hotspot eines anderen Geräts), ist **USB** der
+  sichere Weg.
+
 ## Funde unterwegs
 
 1. **`setRequestedRefreshRate(30)` lässt das virtuelle Display auf dem K30 sporadisch
@@ -102,17 +126,26 @@ Kanälen, wechselt der Funkchip hin und her (mehr Latenz).
    erste Bild kodiert ist, und wechselt nach 2,4 s auf eine einfache Encoder-Konfiguration.
 3. **Ruhebild:** Bei Stillstand wiederholt der Encoder das letzte Bild alle 100 ms (≈ 10 fps,
    ~400 kbit/s). Das hält den Empfänger frisch und kostet fast nichts.
-4. **Vendor-Logging auf dem K30:** Die K30-Firmware schreibt jeden angezeigten Text jeder App
+4. **VPN auf dem Handy (Tailscale):** Unter einem nicht umgehbaren VPN verbietet Android,
+   einen Socket an das WLAN zu binden (`EPERM`). GlassDrive fällt dann auf das normale Routing
+   zurück; Tailscale ohne Exit-Node leitet das Heimnetz und die Wi-Fi-Direct-Adressen trotzdem
+   übers WLAN. **Mit Exit-Node ohne „LAN-Zugriff erlauben“ wäre das Radio unerreichbar** → in
+   Tailscale GlassDrive ausnehmen (Split-Tunneling) oder LAN-Zugriff erlauben.
+5. **WLAN-Energiesparen:** GlassDrive und der Empfänger halten während des Streams eine
+   WLAN-Sperre für niedrige Latenz (Messung 6 gegen 5: p90 −10 ms, erstes Bild schneller).
+6. **Anmelde-Fehler im Empfänger behoben:** Das Radio schickte Berührungen schon vor Ende der
+   Anmeldung („expected AUTH, got 20“). Jetzt erst nach der Anmeldung.
+7. **Vendor-Logging auf dem K30:** Die K30-Firmware schreibt jeden angezeigten Text jeder App
    ins Systemlog (`chenhy`/`cyk`). Betrifft nur das Test-Tablet; für Benachrichtigungen auf
    einem solchen Gerät gilt: dort nie echte Nachrichten testen.
 
 ## Offen (braucht Handy und/oder Radio)
 
-1. GlassDrive aufs Handy, Messung 2 über **adb-Tunnel**, dann über **Wi-Fi Direct** zum K30
-   (Gruppe beitreten ohne Dialog? Latenz? gleichzeitig im Heim-WLAN?).
+1. **Wi-Fi Direct im Auto** (Handy ohne anderes WLAN): Latenz und Stabilität. Zuhause nicht
+   aussagekräftig (Kanalwechsel, siehe oben). Beitritt ohne Dialog: bestätigt.
 2. **USB (AOA)** Handy ↔ K30 (K30 als USB-Host per OTG) und Handy ↔ Radio: startet Android
    Auto wirklich nicht? Wie oft fragt das Radio nach der USB-Erlaubnis?
 3. Am **ESSGOO-Radio**: Wi-Fi Direct als Gruppenleiter möglich (Android-Version, Treiber)?
    Hardware-Decoder-Latenz, 5-GHz-Band für die Gruppe.
-4. STA+P2P gleichzeitig auf dem Handy, während es im Dongle-WLAN hängt.
+4. STA+P2P gleichzeitig: technisch möglich (bestätigt zuhause), aber mit Kanalwechsel zu langsam.
 5. Zündung → erstes Bild (12g).

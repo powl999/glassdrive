@@ -38,7 +38,27 @@ class SocketConn(private val s: Socket, override val kind: String) : Conn {
 
     companion object {
         /** TCP for low latency: no Nagle, generous buffers, fast dead-link detection via our pings. */
+        /**
+         * Under a VPN that may not be bypassed (Paul's phone: Tailscale) Android refuses to bind a
+         * socket to the Wi-Fi network (EPERM). Then the normal routing is used: a VPN without exit
+         * node only takes its own addresses, so the radio's subnet still goes over Wi-Fi.
+         */
+        @Volatile var bindingRefused = false; private set
+
         fun open(addr: InetAddress, port: Int, kind: String, network: Network?, timeoutMs: Int = 3_000): SocketConn {
+            if (network != null && !bindingRefused) {
+                try {
+                    return openOn(addr, port, kind, network, timeoutMs)
+                } catch (e: java.net.SocketException) {
+                    if (e.message?.contains("EPERM") != true) throw e
+                    bindingRefused = true
+                    L.w("link", "binding to the network refused (VPN?), using normal routing")
+                }
+            }
+            return openOn(addr, port, kind, null, timeoutMs)
+        }
+
+        private fun openOn(addr: InetAddress, port: Int, kind: String, network: Network?, timeoutMs: Int): SocketConn {
             val s = network?.socketFactory?.createSocket() ?: Socket()
             s.tcpNoDelay = true
             s.sendBufferSize = 512 * 1024

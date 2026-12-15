@@ -130,8 +130,11 @@ class StreamService : Service(), PhoneSession.Listener {
 
     // ------------------------------------------------------------------ session callbacks
 
+    private val radioLock by lazy { RadioLock(this) }
+
     override fun onReady(s: PhoneSession, profile: GdProfile, radio: Map<String, String>) {
         connectedAt = SystemClock.elapsedRealtime()
+        if (s.kind != "USB" && s.kind != "adb") radioLock.hold()
         main.post { CarState.onRadio(radio) }
         Status.set(Status.State.STREAMING, "${s.kind}: ${radio["name"] ?: "Radio"}")
         updateNotification(getString(R.string.status_connected, radio["name"] ?: "Radio"))
@@ -178,6 +181,7 @@ class StreamService : Service(), PhoneSession.Listener {
 
     override fun onClosed(reason: String) {
         L.i("service", "session closed: $reason")
+        radioLock.release()
         Status.set(Status.State.WAITING, reason)
         updateNotification(getString(R.string.status_waiting))
         main.post { screen?.release(); screen = null }
@@ -202,6 +206,7 @@ class StreamService : Service(), PhoneSession.Listener {
 
     private fun stopLink() {
         wanted = false
+        radioLock.release()
         session?.close()
         main.removeCallbacks(ticker)
         main.post { screen?.release(); screen = null }
