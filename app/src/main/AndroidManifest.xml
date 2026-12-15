@@ -117,6 +117,9 @@
 
         <!-- debug only (checked in code): test hooks for the PC scripts -->
         <receiver
+            android:name=".debug.FakeReplyReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".debug.DebugReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />

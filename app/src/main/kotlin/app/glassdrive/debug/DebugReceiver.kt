@@ -1,5 +1,6 @@
 package app.glassdrive.debug
 
+import app.glassdrive.notify.NotifyHub
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,6 +44,9 @@ class DebugReceiver : BroadcastReceiver() {
                 resultData = "state=${app.glassdrive.link.Status.state} enc=${sc?.encodedFrames} sent=${s?.framesSent} dropped=${s?.framesDropped} queue=${s?.queueLength} kbps=${sc?.rate?.kbps} draws=${sc?.draws} display=${sc?.displayId} visible=${app.glassdrive.car.CarState.visible}"
                 return
             }
+            "msgs" -> if (i.getStringExtra("v") == "0") { NotifyHub.debugOnlyFake = false; FakeMessages.clear(ctx) } else if (i.getStringExtra("v") == "only") { NotifyHub.debugOnlyFake = true; FakeMessages.post(ctx.applicationContext) } else FakeMessages.post(ctx.applicationContext, i.getStringExtra("n")?.toIntOrNull() ?: -1)
+            "level" -> app.glassdrive.GdApp.of(ctx).settings.setNotifyLevel(i.getStringExtra("pkg") ?: "app.glassdrive", i.getStringExtra("v") ?: "sender")
+            "notifs" -> { resultData = "keys " + NotifyHub.debugKeys(); return }
             "media" -> if (i.getStringExtra("v") == "0") FakeMedia.stop() else FakeMedia.start(ctx.applicationContext)
             "rr" -> app.glassdrive.screen.requestRefreshRate = i.getStringExtra("v") != "0"
             "enc" -> {

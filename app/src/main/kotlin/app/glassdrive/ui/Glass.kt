@@ -35,7 +35,8 @@ class GlassDrawable(
     /** Car display (car look) or phone screen (phone look), see [Theme.isCar]. */
     private val car: Boolean = true,
 ) : Drawable() {
-    enum class Tone { NORMAL, STRONG, ACCENT, CLEAR }
+    /** FLOAT: a layer over content (banners), nearly opaque because no blurred wallpaper is behind it. */
+    enum class Tone { NORMAL, STRONG, ACCENT, CLEAR, FLOAT }
 
     var pressed = false
         set(v) { if (field != v) { field = v; invalidateSelf() } }
@@ -71,6 +72,7 @@ class GlassDrawable(
         val base = when {
             tone == Tone.ACCENT -> p.accent
             tone == Tone.CLEAR -> Color.TRANSPARENT
+            tone == Tone.FLOAT -> blend((p.surfaceSolid and 0x00FFFFFF) or (0xF2 shl 24), p.glassFillStrong)
             !g.backdrop -> if (tone == Tone.STRONG) blend(p.surfaceSolid, p.glassFillStrong) else p.surfaceSolid
             tone == Tone.STRONG -> p.glassFillStrong
             else -> p.glassFill

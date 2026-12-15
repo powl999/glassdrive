@@ -49,7 +49,7 @@ class CarSettingsPage(private val shell: CarShell) : CarPage {
         }, lp(Space.M))
 
         left.addView(panel("Nachrichten") { c ->
-            c.addView(Label(ctx, Tokens.Type.CAPTION, Label.Role.SECONDARY).apply { text = "Standard für alle Apps. Einzelne Apps: in der Nachrichten-Liste lange drücken." }, lp(Space.S))
+            c.addView(Label(ctx, Tokens.Type.CAPTION, Label.Role.SECONDARY).apply { text = "Standard für alle Apps. Einzelne Apps: unten in der geöffneten Nachricht." }, lp(Space.S))
             c.addView(h(Segmented(ctx, listOf("none" to "Nur Hinweis", "sender" to "App + Absender", "full" to "Mit Text"), settings.notifyDefault) { settings.notifyDefault = it }), lp(Space.S))
             val t = Toggle(ctx, settings.textWhileDriving) { v ->
                 if (v && CarState.driving) { shell.hint("Nur im Stand umstellbar", R.drawable.gd_lock); build(); return@Toggle }

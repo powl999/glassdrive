@@ -46,6 +46,9 @@ class CarRoot(ctx: Context, private val startPage: String) : FrameLayout(ctx) {
 
     private fun build(page: String) {
         removeAllViews()
-        addView(CarShell(context, page), LayoutParams(-1, -1))
+        // "<page>+banner" (shots only): show the newest message as a banner
+        val shell = CarShell(context, page.substringBefore('+'))
+        addView(shell, LayoutParams(-1, -1))
+        if (page.endsWith("+banner")) shell.post { app.glassdrive.notify.NotifyHub.all.firstOrNull()?.let { shell.showBanner(it) } }
     }
 }

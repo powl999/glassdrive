@@ -16,6 +16,7 @@ import app.glassdrive.core.design.Tokens
 import app.glassdrive.core.design.Tokens.Space
 import app.glassdrive.core.wire.GdWire
 import app.glassdrive.media.MediaHub
+import app.glassdrive.notify.NotifyHub
 import app.glassdrive.ui.Backdrop
 import app.glassdrive.ui.Badge
 import app.glassdrive.ui.GlassButton
@@ -74,6 +75,10 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         super.onAttachedToWindow()
         unobserve += MediaHub.observe { updateCover() }
         unobserve += CarState.onKeys { code, action -> key(code, action) }
+        unobserve += NotifyHub.observe { setUnread(NotifyHub.unread) }
+        // no banner on the messages page itself: the list shows the new message right away
+        unobserve += NotifyHub.onBanner { m -> if (current != PAGE_MESSAGES) banner.show(m) }
+        setUnread(NotifyHub.unread)
         tickClock()
         updateCover()
     }
@@ -122,6 +127,15 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     fun setUnread(n: Int) = messagesBadge.count(n)
+
+    private val banner = Banner(this)
+    fun showBanner(m: app.glassdrive.notify.NotifyHub.Msg) = banner.show(m)
+
+    /** Opens one message (from a banner); [reply] scrolls to the replies. */
+    fun openMessage(key: String, reply: Boolean) {
+        show(PAGE_MESSAGES)
+        (pages[PAGE_MESSAGES] as? MessagesPage)?.select(key, reply)
+    }
 
     // ------------------------------------------------------------------ pages
 
@@ -177,7 +191,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         val scrim = View(context).apply { setBackgroundColor(Theme.palette.scrim); alpha = 0f }
         scrim.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_UP) closeSheet(); true }
         sheetLayer.addView(scrim, LayoutParams(-1, -1))
-        val panel = GlassPanel(context, Tokens.Radius.XL, GlassDrawable.Tone.STRONG)
+        val panel = GlassPanel(context, Tokens.Radius.XL, GlassDrawable.Tone.FLOAT)
         panel.addView(body, LayoutParams(-1, -1))
         val w = (width * widthFraction).toInt().coerceAtLeast(context.dp(360))
         sheetLayer.addView(panel, LayoutParams(w, -1, Gravity.END).apply { setMargins(0, context.dp(Space.S), context.dp(Space.S), context.dp(Space.S)) })
@@ -201,7 +215,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     /** Short note at the bottom (e.g. "Nur im Stand"), gone after 2.5 s. */
     fun hint(text: String, icon: Int = R.drawable.gd_info) {
-        val pill = GlassPanel(context, Tokens.Radius.PILL, GlassDrawable.Tone.STRONG)
+        val pill = GlassPanel(context, Tokens.Radius.PILL, GlassDrawable.Tone.FLOAT)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(Space.L), context.dp(Space.S), context.dp(Space.L), context.dp(Space.S))
