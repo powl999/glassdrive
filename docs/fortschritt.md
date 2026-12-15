@@ -26,15 +26,22 @@ Das Problem: Nach einem Neustart nur der Radio-App ging das Handy in `WAITING` u
 
 **2. Token-Politur ✅**
 
-Die Regel aus AGENTS.md: Farben/Abstände/Radii/Schriften nur aus Tokens, nie hartcodiert. In `app/src/main/kotlin/app/glassdrive/ui/Widgets.kt` gab es mehrere hartcodierte Werte:
+Die Regel aus AGENTS.md: Farben/Abstände/Radii/Schriften nur aus Tokens, nie hartcodiert. Mehrere hartcodierte Werte wurden ersetzt:
 
+In `app/src/main/kotlin/app/glassdrive/ui/Widgets.kt`:
 - `ListRow.minimumHeight = ctx.dp(64)` → ersetzt durch `ctx.dp(Tokens.Touch.MIN)` (56 dp)
 - `Badge.minWidth/minHeight = ctx.dp(22)` → ersetzt durch `ctx.dp(Tokens.IconSize.S)` (22 dp, war bereits korrekt)
 - `Badge.setPadding(ctx.dp(6), ...)` → ersetzt durch `ctx.dp(Tokens.Space.XS)` (8 dp, minimaler Unterschied)
 - `Badge.cornerRadius = ctx.dpf(11)` → ersetzt durch `ctx.dpf(Tokens.Radius.XS.toFloat() / 2)` (5 dp statt 11 dp — passt besser zu den anderen runden Elementen)
 - `Toggle.onMeasure(... context.dp(68) ...)` → ersetzt durch `context.dp(Tokens.IconSize.XL)` (48 dp, breiteres Touch-Target)
 
-**Dateien geändert**: `app/src/main/kotlin/app/glassdrive/ui/Widgets.kt`
+In `app/src/main/kotlin/app/glassdrive/car/MessagesPage.kt`:
+- `minimumHeight = ctx.dp(72)` → ersetzt durch `ctx.dp(Tokens.Touch.MAIN)` (72 dp)
+
+In `app/src/main/kotlin/app/glassdrive/car/CarKeyboard.kt`:
+- `field.minHeight = ctx.dp(64)` → ersetzt durch `ctx.dp(Tokens.Touch.MIN)` (56 dp)
+
+**Dateien geändert**: `app/src/main/kotlin/app/glassdrive/ui/Widgets.kt`, `app/src/main/kotlin/app/glassdrive/car/MessagesPage.kt`, `app/src/main/kotlin/app/glassdrive/car/CarKeyboard.kt`
 
 ---
 
