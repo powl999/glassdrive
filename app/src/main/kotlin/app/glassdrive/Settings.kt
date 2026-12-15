@@ -47,8 +47,13 @@ class Settings(ctx: Context) {
         get() = p.getString(K_THEME, "auto") ?: "auto"
         set(v) = p.edit().putString(K_THEME, v).apply()
 
-    /** Per-app notification content: none | sender | full. Default sender (app + sender). */
-    fun notifyLevel(pkg: String): String = p.getString("notify.$pkg", "sender") ?: "sender"
+    /** Notification content for apps without their own setting: none | sender | full. Default sender (app + sender). */
+    var notifyDefault: String
+        get() = p.getString(K_NOTIFY_DEFAULT, "sender") ?: "sender"
+        set(v) = p.edit().putString(K_NOTIFY_DEFAULT, v).apply()
+
+    /** Per-app notification content: none | sender | full; falls back to [notifyDefault]. */
+    fun notifyLevel(pkg: String): String = p.getString("notify.$pkg", null) ?: notifyDefault
     fun setNotifyLevel(pkg: String, level: String) = p.edit().putString("notify.$pkg", level).apply()
 
     /** Show message text even while driving (explicit opt-in, default off). */
@@ -80,6 +85,7 @@ class Settings(ctx: Context) {
         const val K_LAN_PORT = "lanPort"; const val K_AUTOSTART = "autoStart"; const val K_EFFECTS = "effects"
         const val K_THEME = "theme"; const val K_TEXT_DRIVING = "textWhileDriving"; const val K_FAVS = "favorites"
         const val K_HIDDEN = "hidden"; const val K_LAST_MEDIA = "lastMedia"; const val K_COMPANION = "companionMac"
+        const val K_NOTIFY_DEFAULT = "notifyDefault"
         const val DEFAULT_FAVS = "module:music,module:messages,module:assistant,module:settings"
     }
 }

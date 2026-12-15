@@ -32,6 +32,8 @@ class GlassDrawable(
     private val radiusPx: Float,
     private val density: Float,
     var tone: Tone = Tone.NORMAL,
+    /** Car display (car look) or phone screen (phone look), see [Theme.isCar]. */
+    private val car: Boolean = true,
 ) : Drawable() {
     enum class Tone { NORMAL, STRONG, ACCENT, CLEAR }
 
@@ -54,7 +56,7 @@ class GlassDrawable(
     override fun draw(c: Canvas) {
         val b = bounds
         if (b.isEmpty) return
-        val p = Theme.palette; val g = Theme.glass
+        val p = Theme.palette(car); val g = Theme.glass(car)
         r.set(b); val rad = minOf(radiusPx, b.height() / 2f)
         if (shadow && g.shadow && tone != Tone.CLEAR) {
             // only outside the glass: a shadow seen through the translucent fill looks like a dirty inner box
@@ -117,7 +119,7 @@ fun View.glassShape(d: GlassDrawable, elevated: Boolean = true) {
     background = d
     outlineProvider = ViewOutlineProvider.BACKGROUND
     clipToOutline = false
-    d.shadow = elevated && Theme.glass.shadow
+    d.shadow = elevated && Theme.glass(context).shadow
     if (d.shadow) addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) { (v.parent as? android.view.ViewGroup)?.let { it.clipChildren = false; it.clipToPadding = false } }
         override fun onViewDetachedFromWindow(v: View) {}
@@ -168,7 +170,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     fun setCover(b: Bitmap?) {
         if (b === cover) return
         oldCover = cover; cover = b
-        if (Theme.glass.backdrop) {
+        if (Theme.glass(context).backdrop) {
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = Tokens.Motion.SLOW
                 interpolator = Theme.interpolator(Tokens.Motion.STANDARD)
@@ -181,7 +183,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     override fun onDraw(c: Canvas) {
         val w = width; val h = height
         if (w == 0 || h == 0) return
-        val key = "$w:$h:${Theme.palette.name}:${Theme.glass.blobs}"
+        val key = "$w:$h:${Theme.palette(context).name}:${Theme.glass(context).blobs}"
         if (key != cachedKey) { cached = wallpaper(w, h); cachedKey = key }
         c.drawBitmap(cached!!, 0f, 0f, null)
         dst.set(0, 0, w, h)
@@ -199,13 +201,13 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     }
 
     private fun wallpaper(w: Int, h: Int): Bitmap {
-        val p = Theme.palette
+        val p = Theme.palette(context)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val bg = Paint().apply { shader = LinearGradient(0f, 0f, w * 0.3f, h.toFloat(), p.bgTop, p.bgBottom, Shader.TileMode.CLAMP) }
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
-        if (Theme.glass.blobs) {
-            val alpha = if (Theme.dark) 0.42f else 0.55f
+        if (Theme.glass(context).blobs) {
+            val alpha = if (Theme.dark(context)) 0.42f else 0.55f
             // positions relative to the screen: top left, right, bottom centre
             val spots = listOf(Triple(0.12f, 0.08f, 0.62f), Triple(0.92f, 0.35f, 0.55f), Triple(0.45f, 1.05f, 0.6f))
             for ((i, s) in spots.withIndex()) {
@@ -259,7 +261,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
 
         /** Real blur of what lies under a modal layer (GPU, Android 12+), or none at effect level off. */
         fun frost(v: View, on: Boolean) {
-            val g = Theme.glass
+            val g = Theme.glass(v.context)
             v.setRenderEffect(if (on && g.backdrop) RenderEffect.createBlurEffect(v.context.dpf(g.blurDp / 2), v.context.dpf(g.blurDp / 2), Shader.TileMode.CLAMP) else null)
         }
     }

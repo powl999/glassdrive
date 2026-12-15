@@ -38,7 +38,7 @@ open class Label(ctx: Context, style: TextStyle = Tokens.Type.BODY, var role: Ro
     }
 
     fun recolor() {
-        val p = Theme.palette
+        val p = Theme.palette(context)
         setTextColor(when (role) {
             Role.PRIMARY -> p.textPrimary; Role.SECONDARY -> p.textSecondary; Role.TERTIARY -> p.textTertiary
             Role.ON_ACCENT -> p.textOnAccent; Role.ACCENT -> p.accent
@@ -59,7 +59,7 @@ class Icon(ctx: Context, res: Int, sizeDp: Int = Tokens.IconSize.M, role: Label.
     }
 
     fun tint(role: Label.Role) {
-        val p = Theme.palette
+        val p = Theme.palette(context)
         imageTintList = ColorStateList.valueOf(when (role) {
             Label.Role.PRIMARY -> p.textPrimary; Label.Role.SECONDARY -> p.textSecondary; Label.Role.TERTIARY -> p.textTertiary
             Label.Role.ON_ACCENT -> p.textOnAccent; Label.Role.ACCENT -> p.accent
@@ -70,7 +70,7 @@ class Icon(ctx: Context, res: Int, sizeDp: Int = Tokens.IconSize.M, role: Label.
 /** A glass panel that holds other views. */
 @SuppressLint("ViewConstructor")
 class GlassPanel(ctx: Context, radiusDp: Int = Tokens.Radius.L, tone: GlassDrawable.Tone = GlassDrawable.Tone.NORMAL, elevated: Boolean = true) : FrameLayout(ctx) {
-    val glass = GlassDrawable(ctx.dpf(radiusDp), ctx.resources.displayMetrics.density, tone)
+    val glass = GlassDrawable(ctx.dpf(radiusDp), ctx.resources.displayMetrics.density, tone, Theme.isCar(ctx))
     init { glassShape(glass, elevated) }
 }
 
@@ -86,7 +86,7 @@ class GlassButton(
     enum class Style { PRIMARY, SECONDARY, QUIET }
 
     val glass = GlassDrawable(ctx.dpf(Tokens.Radius.PILL), ctx.resources.displayMetrics.density,
-        when (style) { Style.PRIMARY -> GlassDrawable.Tone.ACCENT; Style.SECONDARY -> GlassDrawable.Tone.NORMAL; Style.QUIET -> GlassDrawable.Tone.CLEAR })
+        when (style) { Style.PRIMARY -> GlassDrawable.Tone.ACCENT; Style.SECONDARY -> GlassDrawable.Tone.NORMAL; Style.QUIET -> GlassDrawable.Tone.CLEAR }, Theme.isCar(ctx))
     var iconView: Icon? = null; private set
     var labelView: Label? = null; private set
 
@@ -121,7 +121,7 @@ fun roundButton(ctx: Context, icon: Int, sizeDp: Int = Tokens.Touch.MIN, style: 
 /** List row: leading icon, title + subtitle, optional trailing view. At least 64 dp high. */
 @SuppressLint("ViewConstructor")
 class ListRow(ctx: Context, icon: Int?, title: String, subtitle: String? = null, trailing: View? = null, onClick: (() -> Unit)? = null) : LinearLayout(ctx) {
-    val glass = GlassDrawable(ctx.dpf(Tokens.Radius.M), ctx.resources.displayMetrics.density, GlassDrawable.Tone.CLEAR)
+    val glass = GlassDrawable(ctx.dpf(Tokens.Radius.M), ctx.resources.displayMetrics.density, GlassDrawable.Tone.CLEAR, Theme.isCar(ctx))
     val titleView: Label
     val subtitleView: Label?
 
@@ -144,7 +144,7 @@ class ListRow(ctx: Context, icon: Int?, title: String, subtitle: String? = null,
 /** Small pill: letter filter, quick reply, status. Touch height stays at the minimum. */
 @SuppressLint("ViewConstructor")
 class Chip(ctx: Context, text: String, icon: Int? = null, onClick: (() -> Unit)? = null) : LinearLayout(ctx) {
-    val glass = GlassDrawable(ctx.dpf(Tokens.Radius.PILL), ctx.resources.displayMetrics.density)
+    val glass = GlassDrawable(ctx.dpf(Tokens.Radius.PILL), ctx.resources.displayMetrics.density, car = Theme.isCar(ctx))
     val label: Label
 
     init {
@@ -174,7 +174,7 @@ class Badge(ctx: Context) : Label(ctx, Tokens.Type.MICRO, Role.ON_ACCENT) {
         gravity = Gravity.CENTER
         minWidth = ctx.dp(22); minHeight = ctx.dp(22)
         setPadding(ctx.dp(6), 0, ctx.dp(6), 0)
-        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.dpf(11); setColor(Theme.palette.accent) }
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.dpf(11); setColor(Theme.palette(ctx).accent) }
     }
     fun count(n: Int) { text = if (n > 99) "99+" else "$n"; visibility = if (n > 0) VISIBLE else GONE }
 }
@@ -219,11 +219,11 @@ class Toggle(ctx: Context, on: Boolean, private val onChange: (Boolean) -> Unit)
     }
 
     override fun onDraw(c: Canvas) {
-        val p = Theme.palette
+        val p = Theme.palette(context)
         val h = context.dpf(34); val w = context.dpf(60)
         val left = (width - w) / 2; val top = (height - h) / 2
         r.set(left, top, left + w, top + h)
-        val off = if (Theme.dark) 0x40FFFFFF else 0x2E0D1424  // visible on any glass and on solid surfaces
+        val off = if (Theme.dark(context)) 0x40FFFFFF else 0x2E0D1424  // visible on any glass and on solid surfaces
         track.color = GlassDrawable.blend(off, android.graphics.Color.argb((pos * 255).toInt(), android.graphics.Color.red(p.accent), android.graphics.Color.green(p.accent), android.graphics.Color.blue(p.accent)))
         c.drawRoundRect(r, h / 2, h / 2, track)
         knob.color = 0xFFFFFFFF.toInt()

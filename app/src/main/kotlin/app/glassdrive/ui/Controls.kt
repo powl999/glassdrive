@@ -38,12 +38,12 @@ class ProgressLine(ctx: Context, private val heightDp: Int = 6) : View(ctx) {
     fun current(): Long = if (durMs <= 0) 0 else min(durMs, max(0L, posMs + ((SystemClock.elapsedRealtime() - at) * speed).toLong()))
 
     override fun onDraw(c: Canvas) {
-        val p = Theme.palette
+        val p = Theme.palette(context)
         val h = context.dpf(heightDp)
         val y = height / 2f
         val l = h / 2; val r = width - h / 2
         track.strokeWidth = h; fill.strokeWidth = h
-        track.color = if (Theme.dark) 0x33FFFFFF else 0x260D1424
+        track.color = if (Theme.dark(context)) 0x33FFFFFF else 0x260D1424
         fill.color = p.textPrimary
         c.drawLine(l, y, r, y, track)
         if (durMs > 0) {
@@ -103,11 +103,11 @@ class Slider(ctx: Context, value: Float, private val onChange: (Float) -> Unit) 
     private fun knobR() = context.dpf(if (dragging) 15 else 13)
 
     override fun onDraw(c: Canvas) {
-        val p = Theme.palette
+        val p = Theme.palette(context)
         val k = knobR(); val y = height / 2f
         val h = context.dpf(8)
         track.strokeWidth = h; fill.strokeWidth = h
-        track.color = if (Theme.dark) 0x33FFFFFF else 0x260D1424
+        track.color = if (Theme.dark(context)) 0x33FFFFFF else 0x260D1424
         fill.color = p.accent
         val l = k; val r = width - k
         c.drawLine(l, y, r, y, track)

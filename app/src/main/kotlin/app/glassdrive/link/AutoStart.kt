@@ -29,7 +29,21 @@ class AccessoryActivity : Activity() {
 class RadioPresenceService : CompanionDeviceService() {
     override fun onDevicePresenceEvent(event: DevicePresenceEvent) {
         L.i("autostart", "radio presence event ${event.event}")
-        if (event.event == DevicePresenceEvent.EVENT_BLE_APPEARED || event.event == DevicePresenceEvent.EVENT_BT_CONNECTED) appeared()
+        when (event.event) {
+            DevicePresenceEvent.EVENT_BLE_APPEARED, DevicePresenceEvent.EVENT_BT_CONNECTED -> appeared()
+            DevicePresenceEvent.EVENT_BLE_DISAPPEARED, DevicePresenceEvent.EVENT_BT_DISCONNECTED -> disappeared()
+        }
+    }
+
+    @Deprecated("before Android 16")
+    override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
+        if (Build.VERSION.SDK_INT < 36) disappeared()
+    }
+
+    /** Car left (ignition off): stop retrying, unless a link is actually running (e.g. over USB). */
+    private fun disappeared() {
+        L.i("autostart", "radio gone")
+        if (Status.state != Status.State.STREAMING) runCatching { StreamService.stop(this) }
     }
 
     @Deprecated("before Android 16")

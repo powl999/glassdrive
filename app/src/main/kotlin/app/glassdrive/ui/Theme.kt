@@ -24,6 +24,26 @@ object Theme {
 
     val dark get() = palette === Tokens.DARK
 
+    // ---- phone look: the GlassDrive app on the phone itself follows the phone's light/dark mode
+    // and draws reduced glass. Kept apart from the car look, so opening the app on the phone never
+    // changes the picture in the car.
+    var phonePalette: Tokens.Palette = Tokens.DARK; private set
+    val phoneGlass: Tokens.Glass get() = Tokens.GLASS_REDUCED
+
+    fun refreshPhone(ctx: Context) {
+        val ui = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        phonePalette = if (ui == Configuration.UI_MODE_NIGHT_NO) Tokens.LIGHT else Tokens.DARK
+    }
+
+    /** True for views on the car display (virtual display), false on the phone's own screen. */
+    fun isCar(ctx: Context): Boolean = runCatching { ctx.display.displayId != android.view.Display.DEFAULT_DISPLAY }.getOrDefault(false)
+
+    fun palette(car: Boolean) = if (car) palette else phonePalette
+    fun glass(car: Boolean) = if (car) glass else phoneGlass
+    fun palette(ctx: Context) = palette(isCar(ctx))
+    fun glass(ctx: Context) = glass(isCar(ctx))
+    fun dark(ctx: Context) = palette(ctx) === Tokens.DARK
+
     fun observe(l: () -> Unit): () -> Unit { listeners += l; return { listeners -= l } }
 
     /** Recomputes palette and glass; notifies listeners if anything changed. */
