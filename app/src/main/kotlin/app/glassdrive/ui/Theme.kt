@@ -48,6 +48,7 @@ object Theme {
 
     /** Recomputes palette and glass; notifies listeners if anything changed. */
     fun refresh(ctx: Context) {
+        if (forced) return
         val s = GdApp.of(ctx).settings
         val night = when (s.theme) {
             "light" -> false
@@ -63,7 +64,13 @@ object Theme {
     }
 
     /** For previews and screenshots: force a combination. */
+    @Volatile private var forced = false
+
+    /** Back to automatic after [force]. */
+    fun unforce(ctx: Context) { forced = false; refresh(ctx) }
+
     fun force(p: Tokens.Palette, g: Tokens.Glass) {
+        forced = true
         if (p === palette && g == glass) return
         palette = p; glass = g
         listeners.toList().forEach { it() }

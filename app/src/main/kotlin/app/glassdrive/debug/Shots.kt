@@ -50,6 +50,7 @@ object Shots {
             } finally {
                 host.release()
                 main.postDelayed({ reader.close() }, 300)
+                Theme.unforce(ctx)
                 done(ok)
             }
         }

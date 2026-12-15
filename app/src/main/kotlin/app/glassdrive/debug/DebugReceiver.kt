@@ -35,6 +35,7 @@ class DebugReceiver : BroadcastReceiver() {
                 resultData = "state=${app.glassdrive.link.Status.state} enc=${sc?.encodedFrames} sent=${s?.framesSent} dropped=${s?.framesDropped} queue=${s?.queueLength} kbps=${sc?.rate?.kbps} draws=${sc?.draws} display=${sc?.displayId} visible=${app.glassdrive.car.CarState.visible}"
                 return
             }
+            "media" -> if (i.getStringExtra("v") == "0") FakeMedia.stop() else FakeMedia.start(ctx.applicationContext)
             "rr" -> app.glassdrive.screen.requestRefreshRate = i.getStringExtra("v") != "0"
             "enc" -> {
                 app.glassdrive.screen.VideoEncoder.forceSafe = i.getStringExtra("v") == "plain"

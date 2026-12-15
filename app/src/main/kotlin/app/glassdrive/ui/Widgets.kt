@@ -104,7 +104,7 @@ class GlassButton(
             it.text = label
             addView(it, LayoutParams(-2, -2).apply { if (icon != null) leftMargin = ctx.dp(Tokens.Space.S) })
         }
-        pressable(glass, onClick)
+        pressable(glass, onClick = onClick)
         contentDescription = label
     }
 
@@ -154,7 +154,7 @@ class Chip(ctx: Context, text: String, icon: Int? = null, onClick: (() -> Unit)?
         glassShape(glass, elevated = false)
         if (icon != null) addView(Icon(ctx, icon, Tokens.IconSize.S), LayoutParams(ctx.dp(Tokens.IconSize.S), ctx.dp(Tokens.IconSize.S)).apply { rightMargin = ctx.dp(Tokens.Space.XS) })
         label = Label(ctx, Tokens.Type.LABEL).oneLine().also { it.text = text; addView(it) }
-        if (onClick != null) pressable(glass, onClick)
+        if (onClick != null) pressable(glass, onClick = onClick)
     }
 
     var selectedState: Boolean

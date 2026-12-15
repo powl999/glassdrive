@@ -45,4 +45,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // MediaControllerCompat: shuffle/repeat of other apps' sessions (the platform API has no getters for them)
+    implementation("androidx.media:media:1.7.0")
 }
+

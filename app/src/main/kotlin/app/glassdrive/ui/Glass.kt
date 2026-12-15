@@ -131,24 +131,44 @@ fun View.glassShape(d: GlassDrawable, elevated: Boolean = true) {
  * release. Clicks fire on release inside the view. Large views (tiles) use the same motion.
  */
 @SuppressLint("ClickableViewAccessibility")
-fun View.pressable(glass: GlassDrawable?, onClick: () -> Unit) {
+fun View.pressable(glass: GlassDrawable?, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val interp = Theme.interpolator(Tokens.Motion.STANDARD)
+    val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    var longFired = false
+    var downX = 0f; var downY = 0f
+    val long = Runnable {
+        longFired = true
+        glass?.pressed = false
+        animate().scaleX(1f).scaleY(1f).setDuration(Tokens.Motion.NORMAL).setInterpolator(interp).start()
+        onLongClick?.invoke()
+    }
+    fun release(v: View) {
+        v.removeCallbacks(long)
+        glass?.pressed = false
+        v.animate().scaleX(1f).scaleY(1f).setDuration(Tokens.Motion.NORMAL).setInterpolator(interp).start()
+    }
     setOnTouchListener { v, e ->
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                longFired = false; downX = e.x; downY = e.y
                 glass?.pressed = true
                 v.animate().scaleX(Tokens.Motion.PRESS_SCALE).scaleY(Tokens.Motion.PRESS_SCALE).setDuration(Tokens.Motion.FAST).setInterpolator(interp).start()
+                if (onLongClick != null) v.postDelayed(long, LONG_PRESS_MS)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                glass?.pressed = false
-                v.animate().scaleX(1f).scaleY(1f).setDuration(Tokens.Motion.NORMAL).setInterpolator(interp).start()
+            MotionEvent.ACTION_MOVE -> if (Math.abs(e.x - downX) > slop || Math.abs(e.y - downY) > slop) v.removeCallbacks(long)
+            MotionEvent.ACTION_UP -> {
+                release(v)
                 val inside = e.x >= 0 && e.y >= 0 && e.x <= v.width && e.y <= v.height
-                if (e.actionMasked == MotionEvent.ACTION_UP && inside) v.post { onClick() }
+                if (inside && !longFired) v.post { onClick() }
             }
+            MotionEvent.ACTION_CANCEL -> release(v)
         }
         true
     }
 }
+
+/** Long press in the car: a little longer than on the phone, bumps should not trigger it. */
+const val LONG_PRESS_MS = 550L
 
 /**
  * The calm background of every car screen: a gradient with three soft colour fields (no blur
@@ -234,7 +254,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
             val small = Bitmap.createScaledBitmap(src, 24, 24, true)
             val soft = boxBlur(boxBlur(small, 3), 3)
             val out = soft.copy(Bitmap.Config.ARGB_8888, true)
-            Canvas(out).drawColor(if (dark) 0x99060A14.toInt() else 0x8CF2F5FA.toInt())
+            Canvas(out).drawColor(if (dark) 0x6B060A14 else 0x73F2F5FA)
             return out
         }
 

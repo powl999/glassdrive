@@ -70,6 +70,10 @@ class Settings(ctx: Context) {
         get() = (p.getString(K_HIDDEN, "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
         set(v) = p.edit().putString(K_HIDDEN, v.joinToString(",")).apply()
 
+    /** Own icon for a grid entry: name of a gd_* drawable (without prefix), empty = the app's icon. */
+    fun customIcon(id: String): String = p.getString("icon.$id", "") ?: ""
+    fun setCustomIcon(id: String, name: String) = p.edit().apply { if (name.isEmpty()) remove("icon.$id") else putString("icon.$id", name) }.apply()
+
     /** Media app GlassDrive last controlled (to resume it). */
     var lastMediaPackage: String
         get() = p.getString(K_LAST_MEDIA, "") ?: ""
