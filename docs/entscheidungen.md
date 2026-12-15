@@ -1,0 +1,30 @@
+# Entscheidungen (GlassDrive v2)
+
+Jede Entscheidung mit Datum und Grund. Neueste unten.
+
+## 15.12.2026 – Projekt und Aufbau
+
+- **Weiter im bestehenden Repo** `~/claude/glassdrive` statt `~/projects/glassdrive`: Der Prototyp ist brauchbar (VirtualDisplay → H.264 → Touch lief am echten Dongle), Paul hat seine Projekte nach `~/claude/` verschoben. Neuer Branch `v2-direkt`, `main` bleibt der v1-Stand.
+- **v1-Code im Branch entfernt** (AAP-Protokoll, Blitzer, Fremd-App-Displays über Shizuku, Ton-Mitschnitt): v2 hat eine andere Verbindung, Blitzer ist verboten, Fremd-Apps sind nicht Teil des Auftrags. Alles bleibt in `main` und der Historie. v1-Dokumente liegen unter `docs/v1/`.
+- **Module**: `core/` (reines Kotlin, Unit-Tests am PC: Protokoll, Regeln, Mathe), `app/` (Android). Keine AndroidX-, Compose- oder Fremdbibliotheken in `app/`: kleine APK, volle Kontrolle über das Zeichnen auf dem virtuellen Display, wie NeoKit.
+- **Gleiche Signatur wie v1** (`.signing/`), damit Melo GlassDrive weiter kennt und Updates über v1 installieren.
+- **minSdk 31** am Handy (Pauls Handy hat API 37), Empfänger in NeoKit bleibt bei dessen minSdk 26.
+
+## 15.12.2026 – Leitungsprotokoll
+
+- **Eigenes, schlankes Protokoll** statt RTSP/WebRTC: Rahmen `[Typ u8][Länge u24]`, binär für Video/Touch/Tasten, Schlüssel=Wert-Text für Steuerung (keine JSON-Bibliothek nötig, im Log lesbar). Gleiche Datei in beiden Repos (`scripts/sync-wire.sh`), gleiche Prüfvektoren in beiden Testsuiten; die HMAC-Prüfvektoren sind unabhängig mit Python berechnet.
+- **TCP** für den Bildstrom: im WLAN/Wi-Fi Direct sind Verluste selten und werden in Millisekunden neu gesendet. Gegen Stau: höchstens 3 Bilder in der Warteschlange, sonst werden alte Bilder verworfen, das nächste Schlüsselbild angefordert und die Bitrate um 30 % gesenkt (danach +300 kbit/s je 2 s ruhig).
+- **Kopplung**: Das Radio erzeugt einmal einen 12-stelligen Code (≈59 bit, ohne verwechselbare Zeichen), zeigt ihn an, Paul tippt ihn einmal am Handy ein. Daraus werden Name und Passwort der Wi-Fi-Direct-Gruppe und der Schlüssel für die gegenseitige HMAC-Anmeldung jeder Sitzung abgeleitet. Kein Code geht über die Leitung.
+- **Latenzmessung ohne gemeinsame Uhr**: Das Radio nummeriert jede Berührung; das Handy schreibt die Nummer in das erste Bild, das nach dem Neuzeichnen kodiert wurde; das Radio misst „Berührung gesendet → dieses Bild angezeigt“ auf seiner eigenen Uhr. Berührungen ohne sichtbare Reaktion (kein Neuzeichnen binnen 250 ms) zählen nicht.
+
+## 15.12.2026 – Bild
+
+- **H.264 Baseline**, CBR, keine B-Frames, Echtzeit-Priorität, Low-Latency wo der Encoder es kann, Schlüsselbild alle 2 s und auf Anforderung, SPS/PPS vor jedem Schlüsselbild, Wiederholung des letzten Bildes nach 100 ms Stillstand. Baseline wegen der breitesten Decoder-Unterstützung auf alten Radio-SoCs (MT8163).
+- **Bildrate 30 fps** fest im Profil, das VirtualDisplay wird ab Android 14 auf 30 Hz gestellt (`setRequestedRefreshRate`), der Encoder verwirft alles darüber (`KEY_MAX_FPS_TO_ENCODER`).
+- **Bitraten-Obergrenze** aus dem Radio-Profil (Standard 8 Mbit/s), Startwert 60 % davon.
+- **Profil = Bildfläche der Radio-Seite in Pixeln** und die Dichte des Radios (mit Skalierung in %), gemeldet beim Verbindungsaufbau und bei jeder Größenänderung. So rendert das Handy genau die Pixel, die das Radio zeigt (kein Skalieren, kein Rand).
+- **Private VirtualDisplay** (nicht PUBLIC) mit eigener Presentation: braucht keine Systemrechte; private Displays laufen laut v1-Befund weiter, wenn der Handy-Bildschirm ausgeht.
+
+## 15.12.2026 – Test ohne Emulator
+
+- Kein `/dev/kvm` auf dem PC → kein Emulator. Ersatz für „Emulator mit mehreren Profilen“: GlassDrive kann jede Radio-Größe/DPI offscreen auf dem Handy rendern und als PNG speichern (Profil-Prüfung in 12b/12g), und `scripts/gd_pc.py` spielt am PC wahlweise Handy oder Radio.

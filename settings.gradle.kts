@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "GlassDrive"
-include(":protocol", ":app")
+include(":core", ":app")

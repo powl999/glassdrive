@@ -1,0 +1,255 @@
+package app.glassdrive.link
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.View
+import app.glassdrive.BuildConfig
+import app.glassdrive.GdApp
+import app.glassdrive.R
+import app.glassdrive.car.CarState
+import app.glassdrive.core.link.Backoff
+import app.glassdrive.core.wire.GdProfile
+import app.glassdrive.core.wire.PairCode
+import app.glassdrive.core.wire.Touch
+import app.glassdrive.phone.MainActivity
+import app.glassdrive.screen.CarScreen
+import app.glassdrive.util.L
+import java.io.IOException
+import kotlin.concurrent.thread
+
+/**
+ * Foreground service for the car link: opens the transport, runs a [PhoneSession], shows the car
+ * UI on a [CarScreen] while connected and reconnects with backoff when the link drops.
+ */
+class StreamService : Service(), PhoneSession.Listener {
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var app: GdApp
+    @Volatile private var wanted = false
+    @Volatile private var session: PhoneSession? = null
+    @Volatile private var screen: CarScreen? = null
+    private var p2p: P2pLink? = null
+    private var worker: Thread? = null
+    private var wake: PowerManager.WakeLock? = null
+    private val backoff = Backoff()
+    @Volatile private var connectedAt = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        app = GdApp.of(this)
+        instance = this
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { stopLink(); stopSelf(); return START_NOT_STICKY }
+        startForeground(NOTIF_ID, notification(getString(R.string.status_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        if (!wanted) startLink(intent?.getStringExtra(EXTRA_REASON) ?: "start")
+        return START_STICKY
+    }
+
+    private fun startLink(reason: String) {
+        wanted = true
+        L.i("service", "link wanted ($reason)")
+        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glassdrive:link").apply { acquire(12 * 60 * 60 * 1000L) }
+        worker = thread(name = "gd-link") { linkLoop() }
+        main.post(ticker)
+    }
+
+    private fun linkLoop() {
+        while (wanted) {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                Status.set(Status.State.CONNECTING, describeTransport())
+                val conn = openConn()
+                Status.set(Status.State.HANDSHAKE, conn.kind)
+                val s = PhoneSession(conn, app.settings.pairCode, phoneInfo(), this)
+                session = s
+                Status.connectMs = SystemClock.elapsedRealtime() - t0
+                s.run()   // blocks until the connection ends
+            } catch (e: Exception) {
+                L.w("service", "connect failed", e)
+                Status.set(Status.State.WAITING, e.message ?: e.javaClass.simpleName)
+            }
+            session = null
+            if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt > 30_000) backoff.reset()
+            connectedAt = 0
+            if (!wanted) break
+            val d = backoff.next()
+            Status.retryInMs = d
+            L.i("service", "retry in $d ms")
+            sleepWhileWanted(d)
+        }
+        Status.set(Status.State.IDLE, "")
+    }
+
+    private fun sleepWhileWanted(ms: Long) {
+        val end = SystemClock.elapsedRealtime() + ms
+        while (wanted && SystemClock.elapsedRealtime() < end) Thread.sleep(100)
+    }
+
+    private fun describeTransport() = when (effectiveTransport()) { "p2p" -> "Wi-Fi Direct"; "lan" -> "WLAN ${app.settings.lanHost}"; "usb" -> "USB"; else -> "?" }
+
+    private fun effectiveTransport(): String {
+        val t = app.settings.transport
+        if (t != "auto") return t
+        return when {
+            AccessoryConn.find(this) != null -> "usb"
+            PairCode.isValid(app.settings.pairCode) -> "p2p"
+            app.settings.lanHost.isNotEmpty() -> "lan"
+            else -> "none"
+        }
+    }
+
+    private fun openConn(): Conn = when (effectiveTransport()) {
+        "usb" -> AccessoryConn.open(this, AccessoryConn.find(this) ?: throw IOException(getString(R.string.err_no_usb_radio)))
+        "lan" -> Lan.open(this, app.settings.lanHost, app.settings.lanPort)
+        "p2p" -> {
+            if (!PairCode.isValid(app.settings.pairCode)) throw IOException(getString(R.string.err_no_code))
+            (p2p ?: P2pLink(this).also { p2p = it }).connect(app.settings.pairCode).also { Status.p2pJoinMs = p2p?.lastJoinMs ?: 0 }
+        }
+        else -> throw IOException(getString(R.string.err_not_set_up))
+    }
+
+    private fun phoneInfo() = mapOf(
+        "name" to Build.MODEL, "maker" to Build.MANUFACTURER, "android" to Build.VERSION.RELEASE,
+        "sdk" to "${Build.VERSION.SDK_INT}", "app" to BuildConfig.VERSION_NAME,
+    )
+
+    // ------------------------------------------------------------------ session callbacks
+
+    override fun onReady(s: PhoneSession, profile: GdProfile, radio: Map<String, String>) {
+        connectedAt = SystemClock.elapsedRealtime()
+        main.post { CarState.onRadio(radio) }
+        Status.set(Status.State.STREAMING, "${s.kind}: ${radio["name"] ?: "Radio"}")
+        updateNotification(getString(R.string.status_connected, radio["name"] ?: "Radio"))
+        main.post { showScreen(s, profile) }
+    }
+
+    private fun showScreen(s: PhoneSession, profile: GdProfile) {
+        screen?.release()
+        screen = null
+        if (!s.isOpen || !CarState.visible) return
+        val sc = CarScreen(this, profile, s, contentFactory)
+        screen = sc
+        s.sendControl("t" to "stream", "enc" to sc.encoderName, "lowLatency" to (if (sc.lowLatency) 1 else 0),
+            "w" to profile.width, "h" to profile.height, "fps" to profile.fps, "kbps" to sc.rate.kbps)
+    }
+
+    override fun onTouch(t: Touch) { screen?.touch(t) }
+
+    override fun onKey(code: Int, action: Int) { main.post { CarState.onKey(this, code, action) } }
+
+    override fun onControl(m: Map<String, String>) {
+        when (m["t"]) {
+            "profile" -> GdProfile.fromKv(m)?.let { p ->
+                L.i("service", "new profile ${p.width}x${p.height} ${p.dpi} dpi")
+                val s = session ?: return
+                main.post { showScreen(s, p) }
+            }
+            "keyframe" -> screen?.keyFrame()
+            "visible" -> {
+                val v = m["v"] == "1"
+                main.post {
+                    if (CarState.visible == v) return@post
+                    CarState.visible = v
+                    val s = session
+                    if (!v) { screen?.release(); screen = null }
+                    else if (s != null) showScreen(s, GdProfile.fromKv(s.radio) ?: return@post)
+                }
+            }
+            else -> main.post { CarState.onControl(m) }
+        }
+    }
+
+    override fun onCongestion() { screen?.congestion() }
+
+    override fun onClosed(reason: String) {
+        L.i("service", "session closed: $reason")
+        Status.set(Status.State.WAITING, reason)
+        updateNotification(getString(R.string.status_waiting))
+        main.post { screen?.release(); screen = null }
+    }
+
+    private val ticker = object : Runnable {
+        var n = 0
+        override fun run() {
+            if (!wanted) return
+            screen?.tick()
+            val s = session; val sc = screen
+            if (s != null && sc != null && ++n % 2 == 0) {
+                s.sendControl("t" to "phonestats", "kbps" to sc.rate.kbps, "sent" to s.framesSent, "dropped" to s.framesDropped,
+                    "encFrames" to sc.encodedFrames, "rtt" to s.rtt.median().let { if (it.isNaN()) "" else "%.0f".format(it) })
+            }
+            Status.session = s; Status.screen = sc
+            main.postDelayed(this, 1_000)
+        }
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    private fun stopLink() {
+        wanted = false
+        session?.close()
+        main.removeCallbacks(ticker)
+        main.post { screen?.release(); screen = null }
+        p2p?.close(); p2p = null
+        runCatching { wake?.release() }
+    }
+
+    override fun onDestroy() {
+        stopLink()
+        instance = null
+        Status.set(Status.State.IDLE, "")
+        super.onDestroy()
+    }
+
+    private fun notification(text: String): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_link), NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, StreamService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_car)
+            .setContentTitle("GlassDrive")
+            .setContentText(text)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, getString(R.string.action_stop), stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateNotification(text: String) =
+        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(text))
+
+    companion object {
+        const val ACTION_STOP = "app.glassdrive.STOP"
+        const val EXTRA_REASON = "reason"
+        private const val CHANNEL = "link"
+        private const val NOTIF_ID = 1
+        @Volatile var instance: StreamService? = null; private set
+
+        /** The car UI; replaced by the real one in CarUi. */
+        var contentFactory: (Context) -> View = { app.glassdrive.car.CarUi.create(it) }
+
+        fun start(ctx: Context, reason: String) {
+            ctx.startForegroundService(Intent(ctx, StreamService::class.java).putExtra(EXTRA_REASON, reason))
+        }
+
+        fun stop(ctx: Context) {
+            ctx.startService(Intent(ctx, StreamService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}

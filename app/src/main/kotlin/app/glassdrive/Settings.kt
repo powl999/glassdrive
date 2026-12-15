@@ -1,0 +1,85 @@
+package app.glassdrive
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** All user settings in one place (SharedPreferences "gd"). Listeners get the changed key. */
+class Settings(ctx: Context) {
+    private val p: SharedPreferences = ctx.getSharedPreferences("gd", Context.MODE_PRIVATE)
+    private val listeners = mutableListOf<(String) -> Unit>()
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key != null) listeners.toList().forEach { it(key) } }
+
+    init { p.registerOnSharedPreferenceChangeListener(prefListener) }
+
+    fun observe(l: (String) -> Unit): () -> Unit { listeners += l; return { listeners -= l } }
+
+    /** Pairing code shown by the radio (12 chars, normalised), empty = not paired. */
+    var pairCode: String
+        get() = p.getString(K_CODE, "") ?: ""
+        set(v) = p.edit().putString(K_CODE, v).apply()
+
+    /** auto | p2p | lan | usb */
+    var transport: String
+        get() = p.getString(K_TRANSPORT, "auto") ?: "auto"
+        set(v) = p.edit().putString(K_TRANSPORT, v).apply()
+
+    /** Radio address for the WLAN transport (radio hotspot, same WLAN, or 127.0.0.1 via adb). */
+    var lanHost: String
+        get() = p.getString(K_LAN_HOST, "") ?: ""
+        set(v) = p.edit().putString(K_LAN_HOST, v).apply()
+
+    var lanPort: Int
+        get() = p.getInt(K_LAN_PORT, 47800)
+        set(v) = p.edit().putInt(K_LAN_PORT, v).apply()
+
+    /** Start the link by itself (radio in range, boot). */
+    var autoStart: Boolean
+        get() = p.getBoolean(K_AUTOSTART, true)
+        set(v) = p.edit().putBoolean(K_AUTOSTART, v).apply()
+
+    /** auto | off | reduced | full */
+    var effects: String
+        get() = p.getString(K_EFFECTS, "auto") ?: "auto"
+        set(v) = p.edit().putString(K_EFFECTS, v).apply()
+
+    /** auto | light | dark */
+    var theme: String
+        get() = p.getString(K_THEME, "auto") ?: "auto"
+        set(v) = p.edit().putString(K_THEME, v).apply()
+
+    /** Per-app notification content: none | sender | full. Default sender (app + sender). */
+    fun notifyLevel(pkg: String): String = p.getString("notify.$pkg", "sender") ?: "sender"
+    fun setNotifyLevel(pkg: String, level: String) = p.edit().putString("notify.$pkg", level).apply()
+
+    /** Show message text even while driving (explicit opt-in, default off). */
+    var textWhileDriving: Boolean
+        get() = p.getBoolean(K_TEXT_DRIVING, false)
+        set(v) = p.edit().putBoolean(K_TEXT_DRIVING, v).apply()
+
+    /** Home grid: favourites in order, hidden entries (entry ids). */
+    var favorites: List<String>
+        get() = (p.getString(K_FAVS, null) ?: DEFAULT_FAVS).split(',').filter { it.isNotEmpty() }
+        set(v) = p.edit().putString(K_FAVS, v.joinToString(",")).apply()
+
+    var hidden: Set<String>
+        get() = (p.getString(K_HIDDEN, "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        set(v) = p.edit().putString(K_HIDDEN, v.joinToString(",")).apply()
+
+    /** Media app GlassDrive last controlled (to resume it). */
+    var lastMediaPackage: String
+        get() = p.getString(K_LAST_MEDIA, "") ?: ""
+        set(v) = p.edit().putString(K_LAST_MEDIA, v).apply()
+
+    /** Bluetooth MAC of the radio registered as companion device (auto start), empty = none. */
+    var companionMac: String
+        get() = p.getString(K_COMPANION, "") ?: ""
+        set(v) = p.edit().putString(K_COMPANION, v).apply()
+
+    companion object {
+        const val K_CODE = "pairCode"; const val K_TRANSPORT = "transport"; const val K_LAN_HOST = "lanHost"
+        const val K_LAN_PORT = "lanPort"; const val K_AUTOSTART = "autoStart"; const val K_EFFECTS = "effects"
+        const val K_THEME = "theme"; const val K_TEXT_DRIVING = "textWhileDriving"; const val K_FAVS = "favorites"
+        const val K_HIDDEN = "hidden"; const val K_LAST_MEDIA = "lastMedia"; const val K_COMPANION = "companionMac"
+        const val DEFAULT_FAVS = "module:music,module:messages,module:assistant,module:settings"
+    }
+}
