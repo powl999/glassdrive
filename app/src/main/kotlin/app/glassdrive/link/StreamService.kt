@@ -130,7 +130,12 @@ class StreamService : Service(), PhoneSession.Listener {
         }
         
         // Try LAN and P2P in parallel
-        val results = mutableListOf<Pair<Conn?, Exception?>>()
+        val decided = java.util.concurrent.atomic.AtomicBoolean(false)
+        val results = object : java.util.ArrayList<Pair<Conn?, Exception?>>() {
+            override fun add(element: Pair<Conn?, Exception?>): Boolean = synchronized(this) {
+                if (decided.get()) { element.first?.close(); true } else super.add(element)
+            }
+        }
         val threads = mutableListOf<Thread>()
         
         // LAN thread
@@ -198,10 +203,15 @@ class StreamService : Service(), PhoneSession.Listener {
             }
         }
         
-        // Wait for all threads to finish
-        threads.forEach { it.join(5_000) }
-        
-        return winner ?: throw IOException("no transport connected: ${results.mapNotNull { it.second }.joinToString()}")
+        // Do not wait for the losing probes: the radio drops a socket that stays silent for 5 s,
+        // so the winner must log in right away. Connections that arrive later are closed, otherwise
+        // the radio would take them as a new phone and drop the winner.
+        val errors = synchronized(results) {
+            decided.set(true)
+            results.forEach { (c, _) -> if (c != null && c !== winner) c.close() }
+            results.mapNotNull { it.second }.joinToString()
+        }
+        return winner ?: throw IOException("no transport connected: $errors")
     }
 
     private fun phoneInfo() = mapOf(
