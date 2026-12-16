@@ -226,3 +226,22 @@ die „immer auto-starten" widerspricht. Es gibt keinen Non-Shell-Weg zu `ALWAYS
 gesperrt) arbeitet schon (`FLAG_NEVER_BLANK` + Wake-Lock). Der Lock-Case bleibt ein offenes
 Risiko für Pauls Auto-Test; eine saubere Lösung (CDM-Pfad nur wenn Shizuku läuft, sonst Fallback
 auf den aktuellen privaten Display) ist ein möglicher Folgeschritt — braucht aber echte Tests.
+
+
+## 17.12.2026 – Aufbau wie Android Auto (Paul: „zwei Apps nebeneinander, Maps und z. B. Spotify, Media-Play-Card, aufgebaut wie AA")
+
+Vorlage: Pauls AA-Foto (Coolwalk). **Entschieden:** Startseite = Karte als große Glaskarte,
+rechts eine Seitenspalte mit Medien-Karte (Quelle, Cover, Titel, Fortschritt, ⏮ ⏯ ⏭) und
+Nachrichten-Karte (neueste Nachricht, nur so viel wie `shownFor` erlaubt). Musik/Nachrichten
+öffnen sich groß in einer Glaskarte, die Karte wandert in die Seitenspalte. App-Raster =
+eigene Seite (`PAGE_APPS`), Knopf unten in der Leiste wie AA. **Warum eine Map-Instanz:** es
+gibt nur ein Maps-Display; `CarShell.mapInto` hängt die `MapsView` um (surfaceDestroyed →
+detach, surfaceChanged → attach + resize), so laufen nie zwei Attach-Vorgänge gegeneinander.
+Unter 640 dp Inhaltsbreite keine Seitenspalte (wie AA auf kleinen Displays).
+**Mitgefunden:** `ShizukuProvider` fehlte im Manifest → Shizuku galt seit v2.1.0 immer als
+„aus“; nachgerüstet (`dev.rikka.shizuku:provider`, im Offline-Cache). Am Handy geprüft: Maps
+läuft live im Auto-Bild.
+**Paul (17.12.): „gib GlassDrive selber alle Rechte“** → per adb: Laufzeitrechte,
+Overlay, Benachrichtigungszugriff, Akku-Whitelist, Shizuku-Server gestartet und GlassDrive in
+`shizuku.json` freigegeben (Backup `/data/local/tmp/shizuku.json.bak`). Shizuku muss nach
+Handy-Neustart neu gestartet werden.
