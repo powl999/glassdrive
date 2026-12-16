@@ -152,3 +152,53 @@ ohne installierte Maps) ein ruhiger Hint mit Grant-Button — kein Crash. Deps:
 2.0.0-dev → **2.1.0** (code 210); GitHub-Release mit Phone-APK. **Paul testet am Handy +
 Radio**; Shizuku nach Handy-Reboot neu starten. Der simultane Musik+Karte-Split (wie die
 Netz-Referenz) ist ein möglicher Folgeschritt — der Kern (echte Maps im Auto-Bild) ist delivert.
+
+### 16.12.2026 – Test-Pass + Architektur-Verifizierung (Paul: „teste alles uebers tablet")
+
+**Skalierung über reale Profile ✅:** Offscreen auf dem K30 in Auto-Auflösungen gerendert —
+Home/Musik/Nachrichten/Maps bei **800×480**, **1280×480** und **1920×720** (dark): alle Apps
+skalieren korrekt. Rail (Uhr/Home/Musik/Nachrichten/Karte/Assistent) passt überall; die
+Musik-Controls inkl. Volume + Warteschlange stehen bei 1920×720 vollständig; das Tile-Grid
+fließt pro Breite (6 → 8 Kacheln). Der einzige Anchnitt war das künstliche 1280×**400** (kein
+reales Radio-Profil) — keine Aktion nötig. „Alle Apps skalieren" ist bestanden.
+
+**Shizuku auf dem K30:** `moe.shizuku.privileged.api` v13.6.0 installiert (`Success`). Der
+**Server-Start ist hier blockiert**: der K30 ist ein Production-Build (`adbd cannot run as
+root`) und PIN-gesperrt (kein `input tap`) — ein Server-Start braucht eine interaktive
+Gerät-Aktion. Maps end-to-end bleibt damit Pauls Handytätigkeit (dort läuft der Server schon);
+der K30 bestätigt nur den Graceful-Fallback-Render.
+
+**Reconnect-Loop auf dem K30 = Test-Artefakt:** GlassDrive ↔ NeoKit über Loopback
+(`127.0.0.1:47800`) verbindet („ready") und schließt danach — weil kein echtes Head-Unit, nur
+die Loopback-Radio-App läuft. Die Backoff-Leiter ist korrekt (1 s → 2 s, Reset bei < 30 s).
+Kein Code-Bug.
+
+**Architektur-Verifizierung zu Pauls Punkten (AA-Verbindung / Bildschirm-aus / Auto-Start):**
+- **AA-Protokoll-Integration fehlt in v2 bewusst.** Der alte AAP-Stack existiert nur auf
+  `main` und ist dokumentiert als out-of-scope (DHU braucht ein Google-signiertes Zertifikat;
+  kabelloses AA + GlassDrive können nicht gleichzeitig laufen — Kanal-Konflikt,
+  `docs/ist-stand.md` #2). Die kabelgebundene „Android-Auto-Verbindung" ist **USB-AOA**
+  (`AccessoryConn`, derselbe AOA-Transport, den AA kabelnutzt) — wird schon unterstützt.
+  Nicht portiert: würde einer dokumentierten Entscheidung widersprechen und braucht Hardware.
+- **Bildschirm-aus (Doze) Persistenz arbeitet.** Privater (nicht PUBLIC) Car-Display ⇒
+  `FLAG_NEVER_BLANK` + 12-h-Partial-Wake-Lock ⇒ Rendering/Encoding läuft weiter, wenn der
+  Handy-Bildschirm aus ist (v1-Befund auf A059P/Android 17 verifiziert). Der **Lock-Case**
+  (Handy während Streaming gesperrt → Car-Bild evtl. schwarz) ist unverified und bräuchte den
+  Shell-Privileg-Pfad (`ALWAYS_UNLOCKED`), den MapsHost nutzt — als offenes Risiko
+  festgehalten, nicht gefixt (nicht sicher hier testbar).
+- **Auto-Start: Trigger vorhanden** (BootReceiver + RadioPresenceService/CDM +
+  AccessoryActivity + manueller Toggle). Die Lücken sind Edge-Cases mit Hardware-Test-Bedarf:
+  USB-only-Boot (kein frisches Event, wenn das Kabel schon steckt), Persistenz der
+  Presence-Rearm nach Reboot, und phone-seitig fehlt NSD-Listening (das Radio registriert
+  `_glassdrive._tcp`, das Phone lauscht nicht). Nicht ungeprüft gebaut.
+
+**Performance-Befund — ein False-Positiv gefangen:** Der Subagent-Report flaggte den
+`MapsHost`-Watchdog als Main-Thread-Blocker durch synchrones `dumpsys`. **Verifiziert falsch:**
+`shell()` (MapsHost.kt:284) spawn einen eigenen `app-shell`-Background-Thread für `shellSync`;
+der Main-Thread-Watchdog-Tick ruft nur `ensureRunning()`, das sofort zurückkehrt. Der
+Main-Thread (der die Car-UI-Frames treibt) wird **nicht** blockiert. Kein Fix — der Code ist
+bereits korrekt. Übrige Perf-Notizen (12-h-Wake-Lock ohne Renewal, Per-Frame-Allokationen)
+sind minor/Edge und berühren den Wire-Pfad (Risiko > Nutzen).
+
+Keine App-Code-Änderung in diesem Pass → kein Regressions-Risiko; Build+Tests waren bei
+`0129297` bereits grün.
