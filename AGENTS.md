@@ -7,7 +7,7 @@ Android-Auto-Ersatz, Phasen 12a–12g).
 Owner-Auftrag: **kontinuierlich, autonom verbessern**. Ohne Pausen
 durcharbeiten, Entscheidungen selbst treffen und in `docs/entscheidungen.md`
 festhalten (mit Datum + Grund), Fortschritt in `docs/fortschritt.md`,
-Git-Commit pro Teilphase auf Branch `v2-direkt`. Anhalten nur bei
+Git-Commit pro Teilphase auf Branch `v2-direkt`, zusätzlich **laufend smaller committen** — jede abgeschlossene Teiländerung sofort als eigenen Commit, nicht am Ende alles stapeln (Paul, 16.12.: „immer zwischen durch committen"). Anhalten nur bei
 Hardware-Gefahr, Aktionen außerhalb der Projektordner oder echten Blockern.
 Nicht bei „Bug gefixt" aufhören — nächsthöchwertige Punkt anpacken und
 weiter.
