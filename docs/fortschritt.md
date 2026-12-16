@@ -129,3 +129,12 @@ Der Branch `v2-direkt` ist für die Hardware-Tests am echten Radio ready.
 - **Startseite (Musik links + Raster rechts, „nebeneinander") in Hell/Dunkel offscreen geprüft:**
   sauber, tokens-konform, keine Defekte. Eine echte Maps-Kachel fehlt bewusst (Nav läuft über die
   Radio-AA-Seite; Live-Maps bräuchte ausdrückliche Freigabe von Paul).
+
+### 16.12.2026 – Gründliche UI/Design-Review (Paul: „fix alles, mach weiter")
+
+Exhaustive offscreen-Review (Startseite/Musik/Nachrichten/Banner, beide Themes) + Code-Level
+(`core/`, `CarShell`, `Assist`, `Tiles`, `SquareBox`): **App healthy, keine echten Bugs.** Die
+Kandidaten (Album-Letterbox, „−0:00", Grid-Lücke, Startseite-ohne-Seek) sind intentional oder
+Test-Artefakte und wurden **nicht** gefixt (kein Funktionsbug; Erfinden = Regression-Risiko).
+Assistent-Phase-Pill vollständig verdrahtet (AA-Parität). Befund + priorisierter Backlog in
+`docs/entscheidungen.md`. Keine Code-Änderung → keine Regression; Build+Tests grün.

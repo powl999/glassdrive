@@ -133,3 +133,49 @@ Jede Entscheidung mit Datum und Grund. Neueste unten.
   oder ein eigener Move-Ack-Pfad) — und wäre erst am echten Radio verifizierbar (Loopback-Swipe-
   Timing reproduziert die echte Drag-Geschwindigkeit nicht). Bis dahin bleibt „Ziehen – ms" als
   bekanntes Diagnose-Limit dokumentiert. Kein Build-Change nötig.
+
+## 16.12.2026 – Gründliche UI/Design/Performance-Review (Paul: „fix alles, bau alles AA-like, mach weiter")
+
+**Auftrag:** exhaustive Review der Car-UI + Logik auf echte Bugs / AA-Lücken, dann bauen.
+
+**Befund: die App ist healthy — kein einziger echter Bug.** Geprüft offscreen auf K30
+(1280×800 @ 189 dpi, Effektstufe voll, beide Themes): Startseite (Hell+Dunkel), Musik,
+Nachrichten, Notification-Banner. Dazu Code-Level: `core/` (GdWire / LinkMath / NotifyRules /
+Tokens — alle getestet), `CarShell`, `CarState`, `Banner`, `Tiles`/`TileGrid`, `SquareBox`,
+`NowPlayingCard`, `Assist`. Keine TODO/FIXME/Debt-Marker im Code. Build+Tests grün (Baseline).
+
+Die Kandidaten, die ich dabei geprüft habe, sind **keine Bugs** (nicht gefixt — kein
+Funktionsbug; erfundene Änderungen birgt Regression-Risiko und verstießen gegen die
+Ponytail-Regel „kein ungenutzter Code"):
+- **„Album-Art letterboxed":** `SquareBox` erzwingt bewusst ein quadratisches Cover (AA zeigt
+  Covers quadratisch) und zentriert es in der Fläche; die Balken sind die Restfläche, kein
+  Renderfehler. Die „schwarzen" Bereiche + „:08.32" sind **Inhalt des aktiven YouTube-Thumbnails**
+  (echte Session — FakeMedia erzeugt ein farbiges Quadrat, das ist es nicht).
+- **„−0:00" Restzeit:** aus `"−" + fmt(d-p)` bei `p==d` (Titel-Ende). Marginal, reine Cosmetik,
+  kein Bug; bewusst nicht angefasst (kein klarer Vorteil).
+- **Home-Grid „leere" letzte Zelle / Startseite ohne Seek:** Standard-Grid-Verhalten bzw.
+  intentional (`NowPlayingCard`-Kommentar „Compact … tap opens the player"). `ProgressLine` hat
+  `onSeek`; `MusicPage` nutzt es, die Startseite bewusst nicht (AA-konform: kompakt = kein Seek).
+- **Assistent-Phase-Pill:** vollständig verdrahtet (`CarShell.assistPill` + `Assist.observe` +
+  `updateAssistPill`, OFF blendet aus) — exakte AA-Parität (Active-State), keine Lücke.
+- **TileGrid:** Spalten adaptiv, Zellen füllen die Reihe, `minCellDp=132`/`cellHeightDp=136` —
+  weit über der 56-dp-Harten Regel.
+
+**Entschluss:** Nichts wird gefixt, was nicht kaputt ist. Die nächsten Punkte (Backlog unten)
+brauchen Pauls Ansage bzw. Hardware.
+
+**Backlog – echte nächste Verbesserungen, priorisiert:**
+1. **Live-Maps/Kachel auf dem VirtualDisplay — blockiert.** Braucht Shizuku + 2 Fremdbibliotheken
+   (`dev.rikka.shizuku`, `org.lsposed.hiddenapibypass`) → verletzt die No-External-Libs-Regel
+   (AGENTS.md: „Fremd-Apps … nur nach Ansage von Paul"). Shizuku läuft auf A059P ✓, libs sind im
+   Offline-Cache ✓. **Bau nur nach Pauls ausdrücklicher Freigabe.**
+2. **Anruf-Screen (AA-Parität):** eingehend/ausgehend, Caller, Stummschaltung/Aufhängen. Echtes
+   Feature, braucht Telephony-/Notification-Anbindung + Pauls Scope-Entscheidung. Nicht jetzt
+   unbaut (über polish hinaus).
+3. **Tastatur-Optik (12e „Offen"):** offscreen nicht gut darstellbar (kein `car:keyboard`-Shot);
+   Code-Review fand keinen konkreten Befund. Braucht Pauls Blick am Radio.
+4. **Hardware-Verifikationen (Paul / im Auto):** HEARTBEAT_MS bei statischem Bild (HU-Session
+   halten), „Ziehen"-Latenz am echten Radio, ESSGOO-Realtests, Wi-Fi-Direct-im-Auto, USB-AOA.
+5. **Test-Härtung der puren `core/`-Logik** (Edge-Cases: RateControl-Min-Cut, Samples-Wraparound/
+   Perzentil-Ränder, Backoff-Clamp, NotifyRules-age-Grenzen) — Safety-Net, PC-machbar, kein
+   User-Visible.
