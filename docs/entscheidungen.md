@@ -200,3 +200,29 @@ nur hier, bewusst freigegeben; beide libs im Offline-Cache → `--offline` bleib
 mit Grant-Button, kein Crash. **Shizuku muss nach einem Handy-Reboot neu gestartet werden.**
 Simultane Musik+Karte (wie die Netz-Referenz) ist ein möglicher Folgeschritt; der Kern
 (echte Maps im Bild) ist damit delivert.
+
+## 16.12.2026 – NSD-Auto-Discovery + der bewusst nicht gebaute Lock-Case (Paul: „teste alles … auto verbinden")
+
+**NSD-Auto-Discovery gebaut.** Das Radio (NeoKit `GdService`) registriert `_glassdrive._tcp`
+(Port 47800), das Handy lauscht aber nicht mit — für LAN musste die IP von Hand eingetragen
+werden. Neu `link/NsdDiscovery.kt` (DNS-SD per `NsdManager`, echte Methode
+`stopServiceDiscovery`), in `StreamService.openConnBoth()` als zusätzlicher Parallel-Probe,
+wenn kein `lanHost` gesetzt ist + Kopplungscode vorhanden. **Warum:** Wi-Fi Direct (P2P)
+versagt zuhause (DFS-Kanalwechsel, dokumentiert); LAN ist der zuverlässige Weg, braucht aber
+die Radio-IP. NSD findet sie automatisch → „connect when active" ohne manuelle IP. Reuses den
+bewährten `Lan.open`-Pfad (Netz-Binding), kein Wire-Format-Change. Best-effort: findet kein
+Radio, läuft der USB/LAN/P2P-Race unverändert weiter (keine Regression). **Verifiziert auf K30:**
+mDNS-Listener registriert + sauber gestoppt (logcat `Registering/Unregistering listener …
+_glassdrive._tcp.local`); die echte Finding braucht einen Radio im echten Netzwerk (Pauls
+Auto/Heim — der K30 „Radio" ist ein adb-Loopback, der nichts announcet). Test-Hook
+`am broadcast … --es do nsd`.
+
+**Der Lock-Case-Fix bewusst nicht gebaut** (Handy *gesperrt* während Streaming → Car-Bild evtl.
+schwarz). Er würde das Car-Display zu einem shell-owned CDM-Gerät machen (wie MapsHost) und die
+gesamte Car-UI von Shizuku abhängig. Da Paul Shizuku nach jedem Reboot manuell starten muss,
+wäre die Car-UI dann nach jedem Reboot kaputt (nicht nur Maps) — eine Robustheits-Regression,
+die „immer auto-starten" widerspricht. Es gibt keinen Non-Shell-Weg zu `ALWAYS_UNLOCKED`
+(v1-Befund: braucht OWN_DISPLAY_GROUP + Shell-Recht). Doze-Persistenz (Bildschirm *aus*, nicht
+gesperrt) arbeitet schon (`FLAG_NEVER_BLANK` + Wake-Lock). Der Lock-Case bleibt ein offenes
+Risiko für Pauls Auto-Test; eine saubere Lösung (CDM-Pfad nur wenn Shizuku läuft, sonst Fallback
+auf den aktuellen privaten Display) ist ein möglicher Folgeschritt — braucht aber echte Tests.

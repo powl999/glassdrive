@@ -202,3 +202,19 @@ sind minor/Edge und berühren den Wire-Pfad (Risiko > Nutzen).
 
 Keine App-Code-Änderung in diesem Pass → kein Regressions-Risiko; Build+Tests waren bei
 `0129297` bereits grün.
+
+### 16.12.2026 – NSD-Auto-Discovery gebaut (v2.2.0, Paul „b")
+
+Paul bestimmte Option „b" (bestimmten Punkt bauen). Ich wählte **NSD-Auto-Discovery** statt des
+Lock-Case-Fix (der die Car-UI Shizuku-abhängig machen würde → Robustheits-Regression nach
+Reboot; vgl. `entscheidungen.md`). Gebaut: `link/NsdDiscovery.kt` (DNS-SD per `NsdManager`,
+findet den Radio, der `_glassdrive._tcp` auf Port 47800 registriert) als zusätzlicher
+Parallel-Probe in `StreamService.openConnBoth()` — wenn kein `lanHost` von Hand gesetzt ist +
+Kopplungscode vorhanden. Damit verbindet GlassDrive zuverlässig über LAN, wenn Wi-Fi Direct
+versagt (Heimglass-DFS-Kanalwechsel), **ohne manuelle IP**. Reuses den bewährten `Lan.open`-Pfad
+(Netz-Binding); kein Wire-Format-Change; Best-effort (findet kein Radio → USB/LAN/P2P-Race läuft
+unverändert weiter). Test-Hook: `am broadcast … --es do nsd [--es ms N]`. **Auf K30 verifiziert:**
+mDNS-Listener registriert + sauber gestoppt (logcat `Registering/Unregistering listener …
+_glassdrive._tcp.local`, `nsd: no radio within … ms`); die echte Finding braucht einen Radio im
+echten Netzwerk — der K30 „Radio" ist ein adb-Loopback, der nichts announcet → **Paul testet die
+Discovery im Auto/Heim.** Version 2.1.0 → **2.2.0** (code 220); GitHub-Release mit Phone-APK.
