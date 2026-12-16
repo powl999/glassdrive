@@ -1,126 +1,128 @@
-# Handoff — GlassDrive v2, Phase 12g (Stand 15.12.2026)
+# Handoff — GlassDrive v2 (Stand 16.12.2026, v2.2.0)
 
 ## Command für den nächsten Agenten
 
-Lies zuerst `~/claude/glassdrive/AGENTS.md`, dann `docs/handoff.md` und `docs/entscheidungen.md`.
-Die harten Regeln aus AGENTS.md sind nicht verhandelbar (Build+Test nach jeder Änderung grün,
-GdWire-Sync zwischen den Repos, keine Fremdbibliotheken in `app/`, K30 nie entsperren).
+Lies zuerst `~/claude/glassdrive/AGENTS.md` (die harten Regeln), dann diese Datei und
+`docs/entscheidungen.md`. Die harten Regeln sind **nicht verhandelbar**:
 
-Arbeite kontinuierlich und autonom: Entscheidungen in `docs/entscheidungen.md` (mit Datum + Grund),
-Fortschritt in `docs/fortschritt.md`, Git-Commit pro Teilphase auf Branch `v2-direkt`
-(GlassDrive) bzw. `main` (NeoKit). Halte die offenen Paul-Aufgaben im Blick, aber warte nicht auf sie:
-Benachrichtigungszugriff am Handy freigeben · 12f-Realtests (gesprochene Frage → SPEAKING,
-Lenkradtaste im Auto, Ducking) · Tastatur-Optik aus 12e prüfen · OBD2-Kopplung am Radio nach dem
-Repair-Versuch testen (siehe „OBD2“ unten).
+- Nach **jeder** Änderung Build+Test grün: `./gradlew --offline -q :core:test :app:assembleDebug`.
+- **GdWire-Format nicht brechen** (`core/.../wire/GdWire.kt`, identisch in beiden Repos): bei
+  Änderung `scripts/sync-wire.sh`, danach in beiden Repos testen.
+- **Keine Fremdbibliotheken in `app/`** (Ausnahmen: `androidx.media:media`; Paul-freigegeben
+  Shizuku `dev.rikka.shizuku:api:13.1.5` + `org.lsposed.hiddenapibypass:6.1`). Kein Compose.
+- **Keine Inhalte im Log.** Kein Cloud. Daten nur Handy ↔ Radio.
+- **K30 nie entsperren** (PIN-gesperrt), **kein `input tap` auf Pauls Handy**. adb immer
+  `~/Android/Sdk/platform-tools/adb`.
+- **Laufend smaller committen** (jede abgeschlossene Teiländerung sofort als eigenen Commit,
+  nicht stapeln). Branch **`v2-direkt`** (GlassDrive; nie `main` = v1-AAP-Prototyp), `main` (NeoKit).
+- **Nach jedem abgeschlossenen Stand einen GitHub-Release mit APK-Asset** (GlassDrive + NeoKit,
+  wenn beide etwas ändern). Tag-Schema `v2.x.y`.
+- Nicht bauen: Blitzer-Warnung, Video-/Spiel-Bild bei Fahrt, Cloud, Fremd-Apps auf dem
+  VirtualDisplay (nur Machbarkeit in `docs/fremd-apps.md`; Bau nur nach Pauls Ansage — **Maps ist
+  freigegeben** und gebaut).
 
-## Repos
+Arbeite **kontinuierlich und autonom**: Entscheidungen → `docs/entscheidungen.md` (Datum + Grund),
+Fortschritt → `docs/fortschritt.md`. Halt nicht bei „Bug gefixt" an — nächsthöchwertigen Punkt
+anpacken. Anhalten nur bei Hardware-Gefahr, Aktionen außerhalb der Projektordner oder echten Blockern.
 
-| Was | Pfad | Branch |
-|---|---|---|
-| GlassDrive (Handy-App) | `~/claude/glassdrive` | **`v2-direkt`** (nie main; main = v1-AAP-Prototyp) |
-| NeoKit (Radio-App, Empfänger) | `~/claude/autokit-neu` | `main`, Code unter `app/src/main/kotlin/app/neokit/glassdrive/` |
-| Melo-Fork | `~/claude/melo` | `main` — nur anfassen, wenn MediaSession unvollständig |
+## Aktueller Stand (16.12.2026)
 
-APK: `app/build/outputs/apk/debug/app-debug.apk` (beide Repos).
-Testbefehle: GlassDrive `./gradlew --offline -q :core:test :app:assembleDebug`,
-NeoKit zusätzlich `./gradlew --offline -q :protocol:test` (reine Logik + Tests im `protocol/`-Modul).
+- **GlassDrive `v2-direkt` @ `427a914`, Version 2.2.0 (code 220).** GitHub-Release **`v2.2.0` ist
+  LIVE** mit `glassdrive-phone-2.2.0.apk` (Signatur `CN=GlassDrive`, installierbar über bestehend).
+  Vorher: v2.1.0 (Maps via Shizuku), v2.0.0. Alle Builds/Tests grün (`--offline`).
+- **Pauls Handy** Nothing A059P, Android 17 — wireless adb, Serial
+  `adb-00166152J000746-bLLXbz._adb-tls-connect._tcp`, IP 192.168.178.120:
+  - GlassDrive **2.2.0 installiert + läuft** (in dieser Session von 2.0.0-dev aktualisiert), startet
+    clean (kein Crash). **Aber kein Radio antwortet:** Reconnect-Loop, `ECONNREFUSED` auf LAN
+    `192.168.178.151:47800` **und** P2P `192.168.49.1:47800`. → `lanHost` ist auf
+    `192.168.178.151` gesetzt (statisch); dort lauscht nichts (veraltet oder Radio aus). **Da
+    `lanHost` gesetzt ist, läuft der neue NSD-Probe nicht** (der ist nur bei leerem `lanHost` +
+    gültigem Kopplungscode aktiv).
+  - **Gearhead (Android Auto) installiert + hat Notification-Access.** Benachrichtigungszugriff für
+    **GlassDrive: nicht freigegeben** (Pauls Aufgabe).
+  - **Shizuku installiert** (`moe.shizuku.privileged.api`), **Server-Status unklar** — Paul muss
+    ihn ggf. (neu) starten; nach jedem Handy-Reboot manuell neu starten (für Maps + evtl. CDM nötig).
+  - Melo, Spotify, YT-Music, YouTube ReVanced, Google Maps alle installiert.
+- **K30-Testtablet** `K30YCE15K2641464`, Android 15, 1280×800: GlassDrive-Debug + Shizuku v13.6.0
+  installiert. **Server-Start auf K30 blockiert** (Production-Build, `adbd cannot run as root`;
+  PIN-gesperrt → kein `input tap`). „Radio" = adb-Loopback `127.0.0.1:47800` (NeoKit) → der
+  Reconnect-Loop dort ist ein **Test-Artefakt** (kein echtes Head-Unit), kein Code-Bug.
 
-## Geräte
+## Was in dieser Session (16.12) gemacht wurde
 
-- **K30-Testtablet** („Radio"): adb-Serial `K30YCE15K2641464`, Android 15, 1280×800.
-  Paul nutzt das Tablet als Head-Unit-Ersatz für alle Tests; am Ende läuft das Auto-Setup über
-  den Carlinkit-Dongle am ESSGOO-Radio → Moduswechsel deckt das ab (`docs/entscheidungen.md`).
-  PIN-gesperrt → nie entsperren. NeoKit-Kopplungscode in `run-as app.neokit shared_prefs/neokit.xml`.
-  Die Vendor-ROM loggt jeden Bildschirmtext (`cyk`/`chenhy`-Tags) → keine sensiblen Inhalte anzeigen.
-- **Pauls Handy** Nothing A059P, Android 17: adb-Serial
-  `adb-00166152J000746-bLLXbz._adb-tls-connect._tcp`, IP 192.168.178.120. GlassDrive installiert,
-  Battery-Whitelist gesetzt, Overlay-Recht gesetzt, **kein** Benachrichtigungszugriff (Paul gibt ihn frei).
+1. **K30-Test-Pass** (Paul: „teste alles uebers tablet"): Skalierung über echte Radio-Profile
+   verifiziert — 800×480, 1280×480, 1920×720 (dark): alle Apps sauber, Rail passt überall,
+   Musik-Controls (inkl. Volume + Warteschlange) bei 1920×720 vollständig, Tile-Grid fließt pro
+   Breite. In `docs/fortschritt.md` (`e1f6eb7`).
+2. **Shizuku v13.6.0 auf K30 installiert** (Server-Start dort blockiert, s. oben).
+3. **NSD-Auto-Discovery gebaut + released (v2.2.0)** — Paul bestimmte Option „b". Neu
+   `app/.../link/NsdDiscovery.kt` (DNS-SD `_glassdrive._tcp`, Port 47800) als zusätzlicher
+   Parallel-Probe in `StreamService.openConnBoth()`, **nur wenn `lanHost` leer + Kopplungscode
+   gültig**. Gives den zuverlässigen LAN-Weg, wenn Wi-Fi Direct versagt (Heim-DFS-Kanalwechsel),
+   ohne manuelle IP. Reuses `Lan.open` (Netz-Binding); kein Wire-Change; best-effort (findet kein
+   Radio → USB/LAN/P2P-Race läuft unverändert weiter = keine Regression). **Mechanik auf K30
+   verifiziert** (logcat: mDNS-Listener registriert + sauber gestoppt); echte Finding braucht einen
+   Radio im echten Netzwerk. Commits `9f6baca` (Code) + `427a914` (Version+Doku), Tag/Release v2.2.0.
+   Test-Hook: `am broadcast -n app.glassdrive/.debug.DebugReceiver --es do nsd [--es ms N]`.
+4. **Pauls Handy auf 2.2.0 aktualisiert** (wireless adb) + Launch verifiziert (clean).
+5. **Lock-Case untersucht** (Handy *gesperrt* während Streaming → Car-Bild evtl. schwarz): Code
+   gelesen (`DisplayHost.kt` + MapsHosts CDM-Mechanik) → **architektonische Wand gefunden** (unten).
+   Bewusst **nicht** gebaut, weil es als conceived nicht funktioniert.
 
-## Was in 12g steht und gemessen ist
+## Wichtige Befunde & Fallen für den nächsten Agenten
 
-### Moduswechsel ✅ (NeoKit `0f58b87`)
+- **False-Positiv, nicht wieder „fixen":** Ein Subagent-Meldung lautete „MapsHost-Watchdog blockiert
+  den Main-Thread mit synchronem `dumpsys`". **Verifiziert falsch:** `shell()` (MapsHost.kt:284)
+  spawn einen eigenen `app-shell`-Background-Thread für `shellSync`; der Main-Thread-Watchdog-Tick
+  ruft nur `ensureRunning()`, das sofort zurückkehrt. Der Main-Thread (der die Car-UI-Frames treibt)
+  ist **nicht** blockiert. Der Code ist korrekt — keine Änderung nötig.
+- **Lock-Case-Architekturwand:** GlassDrive's **eigenes Car-UI-Fenster kann nicht auf einem
+  shell-owned CDM-Display renderen.** MapsHost (MapsHost.kt:73–76) sagt explizit: *„Shell owns it, so
+  our own windows may not go there ([DisplayHost] makes its own)."* Deshalb läuft Maps auf einem
+  eigenen shell-owned Display und wird per SurfaceView (`MapsView`) in den Car-Stream composited.
+  → Ein „Car-Display auf CDM"-Fix funktioniert **nicht**. Der Car-Display ist app-owned (privater
+  PRESENTATION-Display, `DisplayHost.kt`) und übersteht **Doze** (Bildschirm aus) schon
+  (`FLAG_NEVER_BLANK` + Wake-Lock, v1-Befund verifiziert). Ob er den **Phone-Lock** übersteht, ist
+  **unverified** — wahrscheinlich schon (app-owned Content ist nicht der „third-party"-Inhalt, den
+  der Keyguard verdeckt). `ALWAYS_UNLOCKED`/CDM wird nur für **Fremd-Apps** (Maps) gebraucht — das
+  handled MapsHost schon. Eine echte Lock-Parität à la AA würde **volle CDM-Companion-Device-
+  Integration** erfordern (Handy ↔ Radio als Companion-Devices) — großer Change, radio-seitig auch.
+- **AA-Integration fehlt in v2 bewusst:** Der alte AAP-Stack liegt nur auf `main` (v1). Out-of-scope
+  (DHU braucht Google-signiertes Zertifikat; kabelloses AA + GlassDrive können nicht gleichzeitig
+  laufen — Kanal-Konflikt, `docs/ist-stand.md` / `docs/transport.md`). Die *kabelgebundene*
+  „Android-Auto-Verbindung" ist **USB-AOA** (`AccessoryConn`, Hersteller „NeoKit"/Modell „GlassDrive
+  Radio") — wird schon unterstützt. **AAP nicht nach v2 porten** ohne Pauls ausdrückliche Entscheidung.
+- **Auto-Start existiert** (BootReceiver + RadioPresenceService/CDM + AccessoryActivity + manueller
+  Toggle). Lücken sind Hardware-Edge-Cases: USB-only-Boot (kein frisches Event), Presence-Rearm nach
+  Reboot unverified. Phone-seitig fehlte NSD-Listening — **jetzt in 2.2.0 ergänzt**.
+- **NsdManager-Methodenname:** `stopServiceDiscovery` (nicht `stopDiscovery`) — sonst Compile-Fehler.
+- **Wire-Sync:** `GdWire.kt` ist in beiden Repos byte-identisch (nur package-Zeile differing) — bei
+  Änderungen `scripts/sync-wire.sh` + in beiden Repos testen.
 
-GlassDrive und der Dongle-Lauf dürfen nie gleichzeitig laufen — beide ziehen das WLAN des Handys in
-verschiedene Richtungen, der Funkchip würde ständig den Kanal wechseln (`docs/transport.md`).
+## Next Steps (priorisiert, mit Owner)
 
-- `protocol/src/main/kotlin/app/neokit/logic/GdMode.kt`: reine Logik (`GdMode`, `ModePlan`),
-  unit-testet in `protocol/src/test/kotlin/app/neokit/logic/GdModeTest.kt`. Der Test hat einen echten
-  Fehler gefunden: bei AA-Wunsch mit beiden Diensten lief der Plan fälschlich den Dongle-Stopp.
-- `app/.../glassdrive/GdModes.kt`: die einzige Stelle, die entscheidet (`apply()`, `toggle()`).
-  Alle Aufrufe (Boot, MainActivity, Einstellungen, GlassDrive-Seite) gehen hindurch.
-- Beide Dienste prüfen den Modus in `onStartCommand` und lehnen ab. Ein Start von außen bleibt aus —
-  die Services/Aktivitäten sind nicht exported (adb kann sie deshalb nicht direkt testen).
-- `LinkService.stop(ctx)` ergänzt; `GdService.openPage(ctx)` öffnet die Empfangsseite.
-  **Achtung:** `open` ist ein Kotlin-Schlüsselwort, daher der Name `openPage`.
-- MainActivity in GlassDrive-Modus geht zur Empfangsseite und startet den Dongle-Dienst nicht;
-  USB-Anschluss geht dann an den GlassDrive-Empfänger.
-- Einstellungen: Karte „GlassDrive" mit dem Schalter und dem Grund.
+**Für Paul (Hardware — kann vom PC aus nicht):**
+1. **Lock-Case verifizieren:** im Auto mit Radio streamen + Handy sperren → bleibt der Car-Bild an?
+   (Wahrscheinlich ja. Wenn schwarz: volle CDM-Companion-Integration nötig — dann gesondert besprechen.)
+2. **NSD-Realtest:** Radio im Netzwerk → GlassDrive verbindet ohne manuelle IP (bei leerem `lanHost`).
+3. **Maps E2E:** Shizuku am Handy läuft + GlassDrive erlaubt → „Karte"-Button.
+4. **Benachrichtigungszugriff** am Handy für GlassDrive freigeben (für Melo/Spotify/YT-Music).
+5. **Wi-Fi Direct + USB-AOA im Auto** am ESSGOO-Radio messen; „Ziehen"-Latenz.
 
-**Auf dem K30 geprüft:** GlassDrive-Modus → nur `GdService` läuft und streamt,
-AA-Modus → nur `LinkService`. Build + Tests grün.
+**Für den nächsten Agenten (sicher, vom PC aus machbar):**
+1. **Pauls Handy-Reconnect-Loop prüfen:** `lanHost=192.168.178.151` ist `ECONNREFUSED` (Radio lauscht
+   nicht / veraltet). Wenn Pauls Radio eine andere IP hat oder aus ist: `lanHost` ggf. aktualisieren
+   oder leeren — **bei leerem `lanHost` + Kopplungscode würde der neue NSD-Probe den Radio automatisch
+   finden.** (Nicht blind ändern — Pauls Config; ggf. fragen oder via `run-as app.glassdrive` prüfen.)
+2. **Shizuku-Server-Status am Handy** verifizieren (Maps + evtl. CDM brauchen ihn).
+3. Restliche 12g-Punkte: „Ziehen"-Latenz-Messung, ESSGOO-Realtests (Paul), Bericht-Finalisierung.
 
-### Reconnect ✅ (GlassDrive, Fix in `link/StreamService.kt`)
+## Referenzen
 
-Der alte Bug: nach einem Neustart nur der Radio-App stand das Handy auf einem langen Backoff-Schlaf
-und verbrannte zudem die volle 25-s-Deadline von `openConnBoth()`, obwohl alle Transports schon
-gescheitert waren. Beides ist gefixt (Backoff-Reset bei kurzem Neustart + Früh-Aufbruch, sobald
-alle Probes geantwortet haben). **Gemessen auf dem K30 (Loopback):** Erholung nach Receiver-Neustart
-**28 996 ms → 9 448 ms**; fehlgeschlagene Proben enden jetzt in ~100–300 ms, die Backoff-Leiter
-(1 s → 2 s → 4 s …) trifft den Radio, der ~2 s nach Neustart lauscht. Worst-Case bleibt ein
-langer Backoff-Schlaf mitten im Hochfahren des Radios (bis 30 s) — erst improved, wenn Paul das
-im Auto misst (dann wäre NSD-getrieben Wiederverbinden der nächste Schritt).
-
-### Zündung → Erstbild ✅ mit dem neuen Code gemessen
-
-`Marks.kt` liefert `GD_SERVER_UP`, `GD_HANDSHAKE`, `GD_FIRST_PICTURE`. Kaltstart-K30-Messung nach
-dem Reconnect-Fix: **3 623 ms ab Prozessstart, 2 426 ms ab Empfänger** (vorher 5 963 ms, davon
-~4,5 s Warten auf das Handy). Handshake→Erstbild ~1,6 s: das Ziel „< 1 s nach Verbindung“ aus
-`docs/transport.md` ist nah, aber Encoder-Init und erster Keyframe dauern mit. Im echten Auto läuft
-das Handy schon und probeiert kontinuierlich → dann kostet der Anlauf nur einen Backoff-Schritt.
-
-### Touch ✅
-
-Receiver-Statistik auf dem K30: **Touch→Bild Median 76 ms / p90 91 ms (n = 4)** — unter dem Ziel
-120 ms. Loopback ist die pessimistische Schranke (ein Gerät kodiert und dekodiert selbst). Die frühere
-„n = 0“-Messung war ein Artefakt (Taps landeten auf der Menü-Seite, nicht auf dem Bild).
-**Offen:** „Ziehen“-Latenz wird nicht mitgetestet (`Ziehen – ms` leer in beiden Läufen) —
-Drag-Pfad bzw. Messung prüfen, sobald der echte Radio sitzt.
-
-### Hell/Dunkel und Tokens ✅
-
-Offscreen-Render mit `scripts/shot.sh` (1280×800 @ 189 dpi, Effektstufe voll) auf dem K30: beide
-Themes sauber — durchscheinende Flächen, feine helle Kante, keine Abweichungen von den Tokens.
-Token-Politur für die kritischen Werte erledigt (`ui/Widgets.kt`), `tokens.json` exportiert und
-synchron (`UPDATE_TOKENS=1 ./gradlew :core:test`).
-
-### OBD2-Kopplung „wrong code“ (NeoKit, Paul-Test 15.12.)
-
-Der Android-Bluetooth-Dialog auf dem Radio/K30 zeigt beim Koppeln des OBD2-Adapters immer
-„wrong code“ (kein NeoKit-Text; der Adapter ist nicht am Handy gekoppelt). Ursache vermutlich
-Adapter-Firmware bei der SSP-Prüfung — NeoKit kann den System-Dialog nicht überschreiben.
-`ui/BtScanDialog.kt` wurde umgebaut: Ergebnis-Check von `createBond()` (Repair-Hinweis bei
-Ablehnung), Bond-Beobachter loggt jeden Schritt („Koppelstatus …“) in den Log-Export.
-**Paul:** alten Adapter-Bond entfernen, neu koppeln, ggf. 1234/0000 eingeben; bleibt der Fehler:
-Log-Export schicken. Am echten Adapter noch nicht geprüft (der PC hat keinen).
-
-## Was noch in 12g fehlt
-
-1. „Ziehen“-Latenz messen bzw. den Mess-Pfad prüfen (Drag-Events kommen am Empfänger an?).
-2. Realtests am ESSGOO-Radio im Auto: Wi-Fi Direct und USB-AOA, Zündung→Erstbild, Moduswechsel
-   zum Dongle — alles Paul-Aktion (`docs/fortschritt.md`).
-3. Tastatur-Optik aus 12e (Paul), Benachrichtigungszugriff am Handy (Paul), 12f-Realtests (Paul).
-4. Abschlussbericht `docs/fortschritt.md` nach den Radio-Messungen finalisieren.
-
-## Phase-Stand zum Handoff
-
-- 12a Transport ✅ (`8af5ca1`): Handy→WLAN→K30 **107 ms Median / p90 139 ms, Erstbild 562 ms**.
-  Wi-Fi Direct daheim unbrauchbar (Handy-WLAN auf 5500 MHz DFS → Kanalwechsel); im Auto neu messen.
-- 12b Design ✅ (`84c697e`) · 12c Pipeline ✅ (`17edfa3`) · 12d Home+Music ✅ (`d2d574d`)
-- 12e Nachrichten ✅ (`0266242`): Banner 8 s, Verlauf, Swipe=entfernen, Quick Replies via RemoteInput,
-  eigene Tastatur nur bei Parkstellung, Inhalt pro App. **Offen: Tastatur-Optik nach dem Rebuild.**
-- 12f Assistent ✅ gebaut, Kern verifiziert (GlassDrive `d6c1e1d`, NeoKit `1f67ced`):
-  System-Intent-Start mit BAL-Overlay-Fix, Phasen-Tracking über 400-ms-Polling, Ducking via
-  `GAIN_TRANSIENT_MAY_DUCK`. Auf A059P + K30 geprüft: `state=STREAMING kbps=8000 dropped=0`,
-  `assist=LISTENING` stabil ≥ 30 s, sauberer Abschluss. **Realtests offen (Paul).**
-- **12g:** Moduswechsel ✅, Reconnect-Fix ✅ verifiziert, Kaltstart-Messung ✅, Hell/Dunkel ✅,
-  Tokens ✅ — **offen:** Ziehen-Messung, ESSGOO-Realtests (Paul), Bericht-Finalisierung.
+- Detail-Fortschritt: `docs/fortschritt.md` · Entscheidungen (Datum+Grund): `docs/entscheidungen.md`
+- Transport-Messungen: `docs/transport.md` · Fremd-Apps-Machbarkeit: `docs/fremd-apps.md`
+- Phasen-Details + alte 12g-Messwerte: Git-Log auf `v2-direkt` (12a–12g) + `docs/fortschritt.md`.
+- Repos: GlassDrive `~/claude/glassdrive` (`v2-direkt`) · NeoKit `~/claude/autokit-neu` (`main`,
+  Code `app/src/main/kotlin/app/neokit/glassdrive/`) · Melo-Fork `~/claude/melo`.
+- APKs: `app/build/outputs/apk/debug/app-debug.apk` (Debug) / `.../release/app-release.apk` (Release);
+  beide mit dem gleichen Key (`.signing/glassdrive.keystore`, git-ignored) signiert.
