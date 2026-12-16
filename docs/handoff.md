@@ -99,6 +99,18 @@ anpacken. Anhalten nur bei Hardware-Gefahr, Aktionen außerhalb der Projektordne
 - **Wire-Sync:** `GdWire.kt` ist in beiden Repos byte-identisch (nur package-Zeile differing) — bei
   Änderungen `scripts/sync-wire.sh` + in beiden Repos testen.
 
+## Nachtrag 16.12.2026 (spät): Verbindung läuft
+
+- `lanHost=192.168.178.151` war **nicht** veraltet: das ist das K30. NeoKit war dort nur nicht im GlassDrive-Modus.
+- Bug 1 (Handy, Fix in 2.2.1): nach dem ersten erfolgreichen Transport wartete das Handy bis 5 s auf die anderen
+  Versuche → NeoKit trennte („Handy antwortet nicht (5 s)“). Jetzt sofort anmelden, späte Verbindungen schließen.
+- Bug 2 (NeoKit, Fix in 0.6.8 / 2a2b877): schon `accept()` einer zweiten Verbindung schloss die laufende Sitzung.
+  Jetzt ersetzt erst `onReady` (nach Auth).
+- Falle: DebugReceiver `config --es code` speichert ungefiltert → Code **ohne Bindestriche** übergeben.
+- Pauls Handy: Kopplungscode des K30 gesetzt, 2.2.1 Release installiert, streamt über WLAN.
+- Auf dem K30 ist zusätzlich `app.glassdrive` installiert (alter Test-Client mit anderem Code) → periodisch
+  „falscher Kopplungscode“ im NeoKit-Log. Harmlos, kann deinstalliert werden.
+
 ## Next Steps (priorisiert, mit Owner)
 
 **Für Paul (Hardware — kann vom PC aus nicht):**
