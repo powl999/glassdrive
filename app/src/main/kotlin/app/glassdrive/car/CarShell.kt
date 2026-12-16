@@ -114,7 +114,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         }
         clock = Label(c, Tokens.Type.NUMERIC).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
         col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = c.dp(Space.M) })
-        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_grid, PAGE_MUSIC to R.drawable.gd_music, PAGE_MESSAGES to R.drawable.gd_messages)) {
+        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_grid, PAGE_MUSIC to R.drawable.gd_music, PAGE_MESSAGES to R.drawable.gd_messages, PAGE_MAPS to R.drawable.gd_nav)) {
             val b = roundButton(c, icon, Tokens.Touch.MAIN, GlassButton.Style.QUIET) { show(id) }
             railButtons[id] = b
             val holder = FrameLayout(c).apply { clipChildren = false }
@@ -158,6 +158,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             PAGE_MUSIC -> MusicPage(this)
             PAGE_MESSAGES -> MessagesPage(this)
             PAGE_SETTINGS -> CarSettingsPage(this)
+            PAGE_MAPS -> MapsPage(this)
             else -> HomePage(this)
         }
     }
@@ -271,7 +272,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     companion object {
         const val RAIL_DP = 104
-        const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"
+        const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
         /** Page shown last: kept when the UI is rebuilt (theme change, new radio size). */
         var lastPage = PAGE_HOME
 
