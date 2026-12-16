@@ -56,4 +56,15 @@ class NotifyRulesTest {
         assertEquals(6, r.size)
         assertEquals(r.distinct(), r)
     }
+
+    @Test fun ageExactBoundaries() {
+        // The exact thresholds where an off-by-one would slip a label across: thenMs=0 so s = nowMs/1000.
+        val clock = { _: Long -> "09:15" }
+        assertEquals("jetzt", NotifyRules.age(59_000, 0, clock))        // 59 s still "jetzt"
+        assertEquals("1 Min", NotifyRules.age(60_000, 0, clock))        // exactly 60 s flips to minutes
+        assertEquals("59 Min", NotifyRules.age(3_599_000, 0, clock))
+        assertEquals("1 Std", NotifyRules.age(3_600_000, 0, clock))     // exactly 1 h flips to hours
+        assertEquals("5 Std", NotifyRules.age(21_599_000, 0, clock))
+        assertEquals("09:15", NotifyRules.age(21_600_000, 0, clock))    // exactly 6 h flips to the clock
+    }
 }

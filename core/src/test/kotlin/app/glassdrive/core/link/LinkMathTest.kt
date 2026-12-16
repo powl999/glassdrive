@@ -69,4 +69,27 @@ class LinkMathTest {
         a.drew(3_060)
         assertEquals(12, a.ackFor(3_070))
     }
+
+    @Test fun samplesDeepWraparoundKeepsOnlyRecent() {
+        // capacity 5, add 1..20: the ring must have evicted 1..15 and keep exactly 16..20.
+        val s = Samples(5)
+        for (v in 1..20) s.add(v.toDouble())
+        assertEquals(5, s.size); assertEquals(20, s.total)
+        assertEquals(18.0, s.median()); assertEquals(20.0, s.max()); assertEquals(16.0, s.percentile(0.0))
+    }
+
+    @Test fun samplesPercentileEdgesAndClear() {
+        val one = Samples(5); one.add(42.0)
+        assertEquals(42.0, one.percentile(0.0)); assertEquals(42.0, one.percentile(100.0))
+        assertEquals(Double.NaN, Samples(5).percentile(50.0))          // empty window
+        val s = Samples(5); listOf(10.0, 20.0, 30.0, 40.0, 50.0).forEach(s::add)
+        assertEquals(10.0, s.percentile(0.0)); assertEquals(50.0, s.percentile(100.0))
+        assertEquals(20.0, s.percentile(25.0), 1e-9); assertEquals(30.0, s.percentile(50.0), 1e-9); assertEquals(40.0, s.percentile(75.0), 1e-9)
+        s.clear(); assertEquals(0, s.size); assertEquals(Double.NaN, s.median())
+    }
+
+    @Test fun rateControlStartClampsToBounds() {
+        assertEquals(2_000, RateControl(maxKbps = 10_000, minKbps = 2_000, startShare = 0.1f).kbps)  // share below min → min
+        assertEquals(10_000, RateControl(maxKbps = 10_000, minKbps = 1_000, startShare = 1.0f).kbps)  // share above max → max
+    }
 }
