@@ -51,6 +51,8 @@ dependencies {
     // Paul approved Shizuku on 16.12 ("shizuku nutzen ist voll ok"); both are in the offline cache,
     // so --offline builds stay green. Only used by app/glassdrive/maps (off by default).
     implementation("dev.rikka.shizuku:api:13.1.5")
+    // the provider hands Shizuku's binder to the app; without it Shizuku always looks "off"
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     // Shizuku's api pins androidx.annotation:1.3.0, which is not in the offline cache; pin a cached
     // higher version so the transitive resolves offline (annotations are backward compatible).
