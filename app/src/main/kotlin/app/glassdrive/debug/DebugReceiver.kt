@@ -8,13 +8,15 @@ import app.glassdrive.BuildConfig
 import app.glassdrive.GdApp
 import app.glassdrive.car.CarState
 import app.glassdrive.car.CarUi
+import app.glassdrive.link.NsdDiscovery
 import app.glassdrive.link.StreamService
 import app.glassdrive.util.L
+import kotlin.concurrent.thread
 
 /**
  * Test hooks for the PC scripts (debug builds only; only shell may send, the receiver needs DUMP):
  *   am broadcast -n app.glassdrive/.debug.DebugReceiver --es do <cmd> [extras]
- * cmd: config (code, transport, host, port) | start | stop | ui (mode) | driving (v) | night (v)
+ * cmd: config (code, transport, host, port) | start | stop | ui (mode) | driving (v) | night (v) | nsd (ms)
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
@@ -50,6 +52,17 @@ class DebugReceiver : BroadcastReceiver() {
             "notifs" -> { resultData = "keys " + NotifyHub.debugKeys(); return }
             "media" -> if (i.getStringExtra("v") == "0") FakeMedia.stop() else FakeMedia.start(ctx.applicationContext)
             "rr" -> app.glassdrive.screen.requestRefreshRate = i.getStringExtra("v") != "0"
+            "nsd" -> {
+                // Discover the radio on the local network; reports host:port or "not found".
+                val pending = goAsync()
+                thread(name = "gd-nsd-debug") {
+                    val ms = i.getStringExtra("ms")?.toLongOrNull() ?: 8_000L
+                    val found = NsdDiscovery.find(ctx.applicationContext, ms)
+                    pending.resultData = if (found != null) "${found.first.hostAddress}:${found.second}" else "not found"
+                    pending.finish()
+                }
+                return
+            }
             "enc" -> {
                 app.glassdrive.screen.VideoEncoder.forceSafe = i.getStringExtra("v") == "plain"
                 app.glassdrive.screen.VideoEncoder.skip = i.getStringExtra("skip")?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()

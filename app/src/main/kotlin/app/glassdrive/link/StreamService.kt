@@ -160,7 +160,27 @@ class StreamService : Service(), PhoneSession.Listener {
             }
             threads.add(t)
         }
-        
+
+        // NSD-discovered WLAN: with no host configured by hand, find the radio on the local network
+        // (it registers _glassdrive._tcp) and connect over LAN — the reliable path when Wi-Fi Direct
+        // fails, e.g. a home WLAN that keeps flipping DFS channels. The pair code logs in either way.
+        if (app.settings.lanHost.isEmpty() && PairCode.isValid(app.settings.pairCode)) {
+            val tn = thread(name = "gd-nsd") {
+                try {
+                    val found = NsdDiscovery.find(this)
+                    if (found != null) {
+                        val (addr, port) = found
+                        results.add(Pair(Lan.open(this, addr.hostAddress, port), null))
+                    } else {
+                        results.add(Pair(null, IOException("nsd: no radio on the network")))
+                    }
+                } catch (e: Exception) {
+                    results.add(Pair(null, e))
+                }
+            }
+            threads.add(tn)
+        }
+
         if (threads.isEmpty()) throw IOException(getString(R.string.err_not_set_up))
         
         // Wait for first successful connection (max 25 s). If every probe already answered with
