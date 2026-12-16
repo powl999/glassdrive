@@ -41,15 +41,29 @@ interface CarPage {
 }
 
 /**
- * Frame of the car UI: a slim rail on the left (clock, home, music, messages, assistant), the
- * current page, and two layers on top: banners (12e) and sheets (queue, pickers). Rebuilt as a
- * whole when light/dark or the effect level changes; the open page survives that.
+ * Frame of the car UI, laid out like Android Auto: a slim rail on the left (clock, home, music,
+ * messages, assistant, app grid), the current app as the big card, and, on wide radios, a side
+ * column with two small cards of what else runs (map, media, messages). Two layers on top:
+ * banners (12e) and sheets (queue, pickers). Rebuilt as a whole when light/dark or the effect
+ * level changes; the open page survives that.
  */
 @SuppressLint("ViewConstructor")
 class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private val main = Handler(Looper.getMainLooper())
     val backdrop = Backdrop(ctx)
     private val content = FrameLayout(ctx)
+    /** Holds [content]; in the split screen [content] sits in a glass card, like an app in AA. */
+    private val mainArea = FrameLayout(ctx)
+    private val mainCard = GlassPanel(ctx, Tokens.Radius.XL)
+    /** Side column of the split screen (AA "Coolwalk"): two card slots. */
+    private val side = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val sideTop = FrameLayout(ctx)
+    private val sideBottom = FrameLayout(ctx)
+    private val mediaCard by lazy { MediaMiniCard(this) }
+    private val messagesCard by lazy { MessagesMiniCard(this) }
+    /** The one live map (one virtual display): moved between the big card and the side column. */
+    private var mapView: View? = null
+    private var mapSlot: FrameLayout? = null
     val bannerLayer = FrameLayout(ctx)
     private val sheetLayer = FrameLayout(ctx)
     private val pages = HashMap<String, CarPage>()
@@ -66,7 +80,13 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         addView(backdrop, LayoutParams(-1, -1))
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(rail(), LinearLayout.LayoutParams(ctx.dp(RAIL_DP), -1))
-        row.addView(content, LinearLayout.LayoutParams(0, -1, 1f))
+        mainArea.addView(content, LayoutParams(-1, -1))
+        row.addView(mainArea, LinearLayout.LayoutParams(0, -1, 1f))
+        side.setPadding(0, ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M))
+        side.addView(sideTop, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = ctx.dp(Space.M) })
+        side.addView(sideBottom, LinearLayout.LayoutParams(-1, 0, 1f))
+        side.visibility = GONE
+        row.addView(side, LinearLayout.LayoutParams(0, -1))
         backdrop.addView(row, LayoutParams(-1, -1))
         addView(sheetLayer, LayoutParams(-1, -1))
         addView(bannerLayer, LayoutParams(-1, -1))
@@ -114,7 +134,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         }
         clock = Label(c, Tokens.Type.NUMERIC).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
         col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = c.dp(Space.M) })
-        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_grid, PAGE_MUSIC to R.drawable.gd_music, PAGE_MESSAGES to R.drawable.gd_messages, PAGE_MAPS to R.drawable.gd_nav)) {
+        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_MUSIC to R.drawable.gd_music, PAGE_MESSAGES to R.drawable.gd_messages)) {
             val b = roundButton(c, icon, Tokens.Touch.MAIN, GlassButton.Style.QUIET) { show(id) }
             railButtons[id] = b
             val holder = FrameLayout(c).apply { clipChildren = false }
@@ -125,7 +145,11 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         // the assistant: biggest, always in the same place under the thumb
         col.addView(roundButton(c, R.drawable.gd_mic, Tokens.Touch.MAIN, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
-            LinearLayout.LayoutParams(c.dp(Tokens.Touch.MAIN), c.dp(Tokens.Touch.MAIN)))
+            LinearLayout.LayoutParams(c.dp(Tokens.Touch.MAIN), c.dp(Tokens.Touch.MAIN)).apply { bottomMargin = c.dp(Space.S) })
+        // the app grid ("launcher"), at the bottom like in Android Auto
+        val apps = roundButton(c, R.drawable.gd_grid, Tokens.Touch.MIN, GlassButton.Style.QUIET) { show(PAGE_APPS) }
+        railButtons[PAGE_APPS] = apps
+        col.addView(apps, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)))
         val panel = GlassPanel(c, Tokens.Radius.XL, GlassDrawable.Tone.NORMAL)
         panel.addView(col)
         val wrap = FrameLayout(c).apply { setPadding(c.dp(Space.XS), c.dp(Space.XS), 0, c.dp(Space.XS)); clipToPadding = false }
@@ -158,12 +182,13 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             PAGE_MUSIC -> MusicPage(this)
             PAGE_MESSAGES -> MessagesPage(this)
             PAGE_SETTINGS -> CarSettingsPage(this)
-            PAGE_MAPS -> MapsPage(this)
-            else -> HomePage(this)
+            PAGE_APPS -> HomePage(this)
+            else -> DashboardPage(this)
         }
     }
 
-    fun show(id: String, animate: Boolean = true) {
+    fun show(page: String, animate: Boolean = true) {
+        val id = if (page == PAGE_MAPS) PAGE_HOME else page
         if (id == current) { if (id != PAGE_HOME) page(id).back(); return }
         val old = pages[current]
         val p = page(id)
@@ -178,6 +203,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             p.view.animate().alpha(1f).setDuration(Tokens.Motion.NORMAL).setInterpolator(Theme.interpolator(Tokens.Motion.DECELERATE)).start()
         } else p.view.alpha = 1f
         railButtons.forEach { (k, b) -> b.selectedState = k == id }
+        layoutSide()
         p.shown()
         updateCover()
     }
@@ -196,6 +222,98 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         if (key == coverKey) return
         coverKey = key
         backdrop.setCover(if (key != null) coverFor(t!!.art!!, key) else null)
+    }
+
+    // ------------------------------------------------------------------ split screen
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw) post { layoutSide(); if (current == PAGE_HOME) pages[PAGE_HOME]?.shown() }
+    }
+
+    /** True when the radio is wide enough for the big card plus the side column. */
+    val split: Boolean get() = sideWidthPx() > 0
+
+    private fun sideWidthPx(): Int {
+        if (width == 0) return 0
+        val d = resources.displayMetrics.density
+        val contentDp = width / d - RAIL_DP
+        if (contentDp < SPLIT_MIN_DP) return 0
+        return ((contentDp * SIDE_FRACTION).coerceIn(SIDE_MIN_DP.toFloat(), SIDE_MAX_DP.toFloat()) * d).toInt()
+    }
+
+    /**
+     * What the side column shows next to the current page: the home page (big map) gets media and
+     * messages, an app gets the map plus the other small card. Grid and settings stay full width.
+     */
+    private fun layoutSide() {
+        val cards = when (current) {
+            PAGE_HOME -> listOf(CARD_MEDIA, CARD_MESSAGES)
+            PAGE_MUSIC -> listOf(CARD_MAP, CARD_MESSAGES)
+            PAGE_MESSAGES -> listOf(CARD_MAP, CARD_MEDIA)
+            else -> emptyList()
+        }
+        val w = sideWidthPx()
+        setCarded(w > 0 && current != PAGE_HOME && cards.isNotEmpty())
+        sideTop.removeAllViews(); sideBottom.removeAllViews()
+        if (w == 0 || cards.isEmpty()) {
+            side.visibility = GONE
+            if (current != PAGE_HOME) releaseMap()
+            return
+        }
+        (side.layoutParams as LinearLayout.LayoutParams).width = w + side.paddingRight
+        side.visibility = VISIBLE
+        if (CARD_MAP !in cards && current != PAGE_HOME) releaseMap()
+        for ((slot, card) in listOf(sideTop to cards[0], sideBottom to cards[1])) {
+            (slot.layoutParams as LinearLayout.LayoutParams).weight = if (card == CARD_MAP) 1.3f else 1f
+            when (card) {
+                CARD_MAP -> slot.addView(mapCard(), LayoutParams(-1, -1))
+                CARD_MEDIA -> { (mediaCard.parent as? android.view.ViewGroup)?.removeView(mediaCard); slot.addView(mediaCard, LayoutParams(-1, -1)) }
+                else -> { (messagesCard.parent as? android.view.ViewGroup)?.removeView(messagesCard); slot.addView(messagesCard, LayoutParams(-1, -1)) }
+            }
+        }
+        side.requestLayout()
+    }
+
+    /** Puts the current app into a glass card (split screen) or lets it fill the area. */
+    private fun setCarded(on: Boolean) {
+        val inCard = content.parent === mainCard
+        if (on == inCard) return
+        (content.parent as? android.view.ViewGroup)?.removeView(content)
+        mainArea.removeAllViews()
+        if (on) {
+            mainCard.removeAllViews()
+            mainCard.addView(content, LayoutParams(-1, -1))
+            mainArea.setPadding(context.dp(Space.M), context.dp(Space.M), context.dp(Space.M), context.dp(Space.M))
+            mainArea.addView(mainCard, LayoutParams(-1, -1))
+        } else {
+            mainArea.setPadding(0, 0, 0, 0)
+            mainArea.addView(content, LayoutParams(-1, -1))
+        }
+    }
+
+    /** A glass card holding the live map (or its hint); tapping the hint area does nothing special. */
+    fun mapCard(): View {
+        val panel = GlassPanel(context, Tokens.Radius.XL)
+        val slot = FrameLayout(context).apply { clipToOutline = true }
+        panel.addView(slot, LayoutParams(-1, -1))
+        mapInto(slot)
+        return panel
+    }
+
+    /** Puts the map into [slot], taking it out of wherever it was (only one map display exists). */
+    fun mapInto(slot: FrameLayout) {
+        mapSlot = slot
+        slot.removeAllViews()
+        val v = mapView ?: MapsPage.mapOrHint(context, { mapView = null; mapSlot?.let { s -> s.postDelayed({ mapInto(s) }, 1500) } })
+            .also { if (it is app.glassdrive.maps.MapsView) mapView = it }
+        (v.parent as? android.view.ViewGroup)?.removeView(v)
+        slot.addView(v, LayoutParams(-1, -1))
+    }
+
+    private fun releaseMap() {
+        mapView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        mapSlot = null
     }
 
     // ------------------------------------------------------------------ sheets
@@ -273,6 +391,12 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     companion object {
         const val RAIL_DP = 104
         const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
+        /** The app grid (was the start page before the AA-like split screen). */
+        const val PAGE_APPS = "apps"
+        private const val CARD_MAP = "map"; private const val CARD_MEDIA = "media"; private const val CARD_MESSAGES = "messages"
+        /** Content width (without rail) from which the side column is shown; below: one card, like AA. */
+        const val SPLIT_MIN_DP = 640
+        const val SIDE_FRACTION = 0.36f; const val SIDE_MIN_DP = 260; const val SIDE_MAX_DP = 420
         /** Page shown last: kept when the UI is rebuilt (theme change, new radio size). */
         var lastPage = PAGE_HOME
 

@@ -1,41 +1,50 @@
 package app.glassdrive.car
 
+import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import app.glassdrive.R
+import app.glassdrive.core.design.Tokens
+import app.glassdrive.core.design.Tokens.Space
 import app.glassdrive.maps.MapsHost
 import app.glassdrive.maps.MapsView
+import app.glassdrive.ui.GlassPanel
+import app.glassdrive.ui.dp
 import app.glassdrive.ui.emptyState
 import app.glassdrive.util.L
 
 /**
- * The map page (12h): Google Maps on its own Shizuku-trusted virtual display, composited into the
- * car screen like Android Auto. Ported from v1's MapPane/MapsView; Paul approved Shizuku on 16.12
- * ("shizuku nutzen ist voll ok"). Without a running+granted Shizuku (or Maps installed) the page
- * shows a calm hint and a button that opens the grant dialog instead of the map.
+ * The start page, like Android Auto: the map as the big card (12h: Google Maps on its own
+ * Shizuku-trusted virtual display, composited into the car screen; Paul approved Shizuku on 16.12).
+ * On wide radios [CarShell] puts media and messages beside it. The map itself belongs to the shell
+ * (only one map display exists) and moves into the side column when another app is opened.
  */
-class MapsPage(private val shell: CarShell) : CarPage {
+class DashboardPage(private val shell: CarShell) : CarPage {
     private val ctx = shell.context
-    private val box = FrameLayout(ctx)
+    private val slot = FrameLayout(ctx).apply { clipToOutline = true }
 
-    override val view: View get() = box
-
-    override fun shown() {
-        box.removeAllViews()
-        box.addView(mapOrHint(), FrameLayout.LayoutParams(-1, -1))
+    override val view: View = FrameLayout(ctx).apply {
+        setPadding(ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M))
+        val panel = GlassPanel(ctx, Tokens.Radius.XL)
+        panel.addView(slot, FrameLayout.LayoutParams(-1, -1))
+        addView(panel, FrameLayout.LayoutParams(-1, -1))
     }
 
-    private fun mapOrHint(): View = when {
-        !MapsHost.mapsInstalled(ctx) -> hint(R.drawable.gd_error, "Keine Karte", "Google Maps ist auf dem Handy nicht installiert.")
-        !MapsHost.available -> hint(R.drawable.gd_unlinked, "Shizuku aus", "Shizuku läuft nicht. Auf dem Handy Shizuku starten — die Karte kommt danach.", retry = true)
-        !MapsHost.permitted -> hint(R.drawable.gd_lock, "Karte braucht Shizuku", "GlassDrive am Handy erlauben; die Karte erscheint dann von selbst.", retry = true)
-        else -> MapsView(ctx, { L.i("maps", it) }) { hint(R.drawable.gd_error, "Karte startet nicht", "Google Maps ließ sich nicht starten.") }
+    override fun shown() = shell.mapInto(slot)
+}
+
+object MapsPage {
+    /** The live map, or a calm hint why there is none; [retry] runs after the grant dialog. */
+    fun mapOrHint(ctx: Context, retry: () -> Unit): View = when {
+        !MapsHost.mapsInstalled(ctx) -> hint(ctx, R.drawable.gd_error, "Keine Karte", "Google Maps ist auf dem Handy nicht installiert.", null)
+        !MapsHost.available -> hint(ctx, R.drawable.gd_unlinked, "Shizuku aus", "Shizuku läuft nicht. Auf dem Handy Shizuku starten — die Karte kommt danach.", retry)
+        !MapsHost.permitted -> hint(ctx, R.drawable.gd_lock, "Karte braucht Shizuku", "GlassDrive am Handy erlauben; die Karte erscheint dann von selbst.", retry)
+        else -> MapsView(ctx, { L.i("maps", it) }) { hint(ctx, R.drawable.gd_error, "Karte startet nicht", "Google Maps ließ sich nicht starten.", null) }
     }
 
-    /** Calm empty-state; with [retry] a button opens the Shizuku grant dialog and re-checks after. */
-    private fun hint(icon: Int, title: String, body: String, retry: Boolean = false): View =
-        emptyState(ctx, icon, title, body, if (retry) "Shizuku erlauben" to {
+    private fun hint(ctx: Context, icon: Int, title: String, body: String, retry: (() -> Unit)?): View =
+        emptyState(ctx, icon, title, body, if (retry != null) "Shizuku erlauben" to {
             MapsHost.requestPermission()
-            box.postDelayed({ shown() }, 1500)
+            retry()
         } else null)
 }
