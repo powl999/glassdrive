@@ -47,5 +47,13 @@ dependencies {
     implementation(project(":core"))
     // MediaControllerCompat: shuffle/repeat of other apps' sessions (the platform API has no getters for them)
     implementation("androidx.media:media:1.7.0")
+    // Shizuku + hidden-API bypass for hosting foreign apps (Maps) on a trusted VirtualDisplay.
+    // Paul approved Shizuku on 16.12 ("shizuku nutzen ist voll ok"); both are in the offline cache,
+    // so --offline builds stay green. Only used by app/glassdrive/maps (off by default).
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    // Shizuku's api pins androidx.annotation:1.3.0, which is not in the offline cache; pin a cached
+    // higher version so the transitive resolves offline (annotations are backward compatible).
+    implementation("androidx.annotation:annotation:1.9.1")
 }
 
