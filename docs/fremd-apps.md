@@ -1,7 +1,11 @@
-# Fremde Apps im GlassDrive-Bild: Machbarkeit (nicht gebaut)
+# Fremde Apps im GlassDrive-Bild: Maps gebaut (Paul-Freigabe Shizuku)
 
-Stand 15.12.2026. Laut Auftrag **nur geprüft, nicht gebaut**. Gebaut wird es erst, wenn Paul
-es ansagt.
+Stand 16.12.2026. Paul hat den Shizuku-Weg freigegeben („shizuku nutzen ist voll ok") →
+**gebaut** als `MapsPage` (Rail-Button „Karte", v2.1.0): Google Maps läuft auf einem
+Shizuku-trustierten, shell-ownen VirtualDisplay und wird in den Car-Bild composited
+(v1-Port `MapsHost`/`MapsView`, der bewährte M6-Weg). Touch geht per `injectInputEvent`
+zurück. Ohne laufendes + freigegebenes Shizuku (oder ohne installierte Maps) zeigt die
+Seite einen ruhigen Hint mit Grant-Button — kein Crash. Details: `docs/entscheidungen.md`.
 
 ## Was heute schon geht (ohne fremde Apps im Bild)
 

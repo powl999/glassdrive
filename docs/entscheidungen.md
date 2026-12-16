@@ -165,10 +165,13 @@ Ponytail-Regel „kein ungenutzter Code"):
 brauchen Pauls Ansage bzw. Hardware.
 
 **Backlog – echte nächste Verbesserungen, priorisiert:**
-1. **Live-Maps/Kachel auf dem VirtualDisplay — blockiert.** Braucht Shizuku + 2 Fremdbibliotheken
-   (`dev.rikka.shizuku`, `org.lsposed.hiddenapibypass`) → verletzt die No-External-Libs-Regel
-   (AGENTS.md: „Fremd-Apps … nur nach Ansage von Paul"). Shizuku läuft auf A059P ✓, libs sind im
-   Offline-Cache ✓. **Bau nur nach Pauls ausdrücklicher Freigabe.**
+1. **Live-Maps auf dem VirtualDisplay — ERLEDIGT 16.12 (v2.1.0).** Paul hat den Shizuku-Weg
+   freigegeben („shizuku nutzen ist voll ok") → gebaut: `MapsHost`/`MapsView` (v1-Port, bewährter
+   M6-Weg) + `MapsPage` (Rail-Button „Karte"). Google Maps läuft auf einem Shizuku-trustierten,
+   shell-ownen VirtualDisplay und wird in den Car-Bild composited; Touch per `injectInputEvent`
+   zurück. Die zwei libs (`dev.rikka.shizuku:api:13.1.5`, `org.lsposed.hiddenapibypass:6.1`) sind
+   die bewusst freigegebene Ausnahme (im Offline-Cache → `--offline` bleibt grün). **Paul testet
+   es am Handy + Radio** (Shizuku muss nach Handy-Reboot neu gestartet werden).
 2. **Anruf-Screen (AA-Parität):** eingehend/ausgehend, Caller, Stummschaltung/Aufhängen. Echtes
    Feature, braucht Telephony-/Notification-Anbindung + Pauls Scope-Entscheidung. Nicht jetzt
    unbaut (über polish hinaus).
@@ -179,3 +182,21 @@ brauchen Pauls Ansage bzw. Hardware.
 5. **Test-Härtung der puren `core/`-Logik** (Edge-Cases: RateControl-Min-Cut, Samples-Wraparound/
    Perzentil-Ränder, Backoff-Clamp, NotifyRules-age-Grenzen) — Safety-Net, PC-machbar, kein
    User-Visible.
+
+### 16.12.2026 – Entschluss: Maps via Shizuku in den Car-Bild (v2.1.0)
+
+Paul hat den blockierten Punkt (Backlog #1) freigegeben und die Libs bewusst akzeptiert
+(„shizuku nutzen ist voll ok", „geh mal und baue es ein … das muss ich dann selber testen").
+Entschieden: den bewährten v1-Weg **portieren** statt neu erfinden — `MapsHost` (Shizuku-
+trusted VirtualDisplay + Companion-Device + `injectInputEvent`-Touch) und `MapsView`
+(SurfaceView-Pane, die den fremden Display-Inhalt in den einen Stream composited), als
+`MapsPage` mit Rail-Button „Karte" (`gd_nav`). **Warum es fits:** v2 hat eine Ein-Stream-
+Pipeline (`DisplayHost`→`VideoEncoder`→Radio); ein SurfaceView im CarShell-Baum wird vom
+Encoder automatisch mitcompositet — genau wie v1 (M6). **Ausnahme der No-External-Libs-Regel**
+nur hier, bewusst freigegeben; beide libs im Offline-Cache → `--offline` bleibt grün
+(`androidx.annotation` auf 1.9.1 gepinnt, weil Shizuku 1.3.0 pinnt, das nicht cached ist).
+**Grenze:** echtes Maps-Rendering ist hier nicht testbar (kein Auto; Shizuku-Grant interaktiv)
+→ Paul testet am Handy+Radio. Ohne laufendes/freigegebenes Shizuku oder ohne Maps: ein Hint
+mit Grant-Button, kein Crash. **Shizuku muss nach einem Handy-Reboot neu gestartet werden.**
+Simultane Musik+Karte (wie die Netz-Referenz) ist ein möglicher Folgeschritt; der Kern
+(echte Maps im Bild) ist damit delivert.

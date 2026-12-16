@@ -138,3 +138,17 @@ Kandidaten (Album-Letterbox, „−0:00", Grid-Lücke, Startseite-ohne-Seek) sin
 Test-Artefakte und wurden **nicht** gefixt (kein Funktionsbug; Erfinden = Regression-Risiko).
 Assistent-Phase-Pill vollständig verdrahtet (AA-Parität). Befund + priorisierter Backlog in
 `docs/entscheidungen.md`. Keine Code-Änderung → keine Regression; Build+Tests grün.
+
+### 16.12.2026 – Maps gebaut (v2.1.0, Paul-Freigabe Shizuku)
+
+Paul hat den blockierten Live-Maps-Punkt freigegeben („shizuku nutzen ist voll ok" +
+„geh mal und baue es ein … das muss ich dann selber testen"). Gebaut: `MapsHost`/`MapsView`
+(v1-Port, bewährter M6-Weg) + `MapsPage` mit Rail-Button „Karte" (`gd_nav`). Google Maps
+läuft auf einem Shizuku-trustierten, shell-ownen VirtualDisplay und wird in den Car-Bild
+composited; Touch per `injectInputEvent` zurück. Ohne laufendes+freigegebenes Shizuku (oder
+ohne installierte Maps) ein ruhiger Hint mit Grant-Button — kein Crash. Deps:
+`dev.rikka.shizuku:api:13.1.5` + `org.lsposed.hiddenapibypass:6.1` (Offline-Cache),
+`androidx.annotation` auf 1.9.1 gepinnt. Build+Tests grün (`--offline`). Version
+2.0.0-dev → **2.1.0** (code 210); GitHub-Release mit Phone-APK. **Paul testet am Handy +
+Radio**; Shizuku nach Handy-Reboot neu starten. Der simultane Musik+Karte-Split (wie die
+Netz-Referenz) ist ein möglicher Folgeschritt — der Kern (echte Maps im Auto-Bild) ist delivert.
