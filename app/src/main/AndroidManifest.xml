@@ -28,6 +28,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- one exact alarm: restart after "Shizuku verbinden" (MapsHost.restartForBinder) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- telephone in the car (PhonePage, CallState) -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 12f: BAL-Befreiung für den Assistenten-Start aus dem Hintergrund (1px-Overlay, s. docs/assistent.md) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 

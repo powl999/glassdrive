@@ -261,3 +261,9 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Blitzer-Apps zuerst ausgeschlossen, dann auf Pauls Ansage wieder erlaubt (Blitzer.de läuft auch nativ in Android Auto).
 - KDE Connect (PC-Fernsteuerung) zählt nicht als Musikquelle.
 - Wi-Fi-Direct-Gruppe wird verlassen, wenn WLAN gewinnt: Ping 91 → 33 ms, Ziehen 243 → 88 ms.
+
+## 17.12.2026 – Navi-App, Telefon, Auto-Apps
+- Navi-Apps (Maps, Blitzer.de, Waze, ...) öffnen sich nicht als App, sondern tauschen die Karte (Einstellung navApp).
+- Raster zeigt nur Auto-Apps (Navi, Musik, Messenger, Telefon); „Alle Apps“ zeigt den Rest.
+- Alle Seiten außer Start: Inhalt links, Karte rechts.
+- Telefon: eigene Seite (Favoriten, Zuletzt, Tastenfeld nur im Stand), Anrufleiste mit Annehmen/Stumm/Auflegen; Gespräch läuft in der Telefon-App des Handys.

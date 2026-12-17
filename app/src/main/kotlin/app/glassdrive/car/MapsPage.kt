@@ -35,8 +35,8 @@ class DashboardPage(private val shell: CarShell) : CarPage {
 
 object MapsPage {
     /** The live map, or a calm hint why there is none; [retry] runs after the grant dialog. */
-    fun mapOrHint(ctx: Context, retry: () -> Unit): View = when {
-        !MapsHost.mapsInstalled(ctx) -> hint(ctx, R.drawable.gd_error, "Keine Karte", "Google Maps ist auf dem Handy nicht installiert.", null)
+    fun mapOrHint(ctx: Context, pkg: String = MapsHost.MAPS, retry: () -> Unit): View = when {
+        ctx.packageManager.getLaunchIntentForPackage(pkg) == null -> hint(ctx, R.drawable.gd_error, "Keine Karte", "Die Navi-App ist auf dem Handy nicht installiert.", null)
         !MapsHost.available -> {
             // Shizuku may run already but has not given us its binder yet: ask for it, map follows
             MapsHost.askBinder(ctx) { android.os.Handler(android.os.Looper.getMainLooper()).post(retry) }
@@ -46,7 +46,7 @@ object MapsPage {
                 "Shizuku verbinden" to { MapsHost.restartForBinder(ctx) })
         }
         !MapsHost.permitted -> hint(ctx, R.drawable.gd_lock, "Karte braucht Shizuku", "GlassDrive am Handy erlauben; die Karte erscheint dann von selbst.", retry)
-        else -> MapsView(ctx, { L.i("maps", it) }) { hint(ctx, R.drawable.gd_error, "Karte startet nicht", "Google Maps ließ sich nicht starten.", null) }
+        else -> MapsView(ctx, { L.i("maps", it) }, pkg) { hint(ctx, R.drawable.gd_error, "Karte startet nicht", "Die Navi-App ließ sich nicht starten.", null) }
     }
 
     private fun hint(ctx: Context, icon: Int, title: String, body: String, retry: (() -> Unit)?): View =

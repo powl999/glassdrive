@@ -85,6 +85,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         arrangeRow()
         addView(sheetLayer, LayoutParams(-1, -1))
         addView(bannerLayer, LayoutParams(-1, -1))
+        // calls float on top of everything, top centre (Paul 17.12.: telephone)
+        app.glassdrive.phone.CallState.start(ctx)
+        addView(CallBar(ctx), LayoutParams(ctx.dp(520), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(Space.M) })
         // assistant phase pill (12f): bottom centre, calm glass, only while the assistant runs
         assistPillText = Label(ctx, Tokens.Type.LABEL).apply {
             setPadding(ctx.dp(Space.M), ctx.dp(Space.S), ctx.dp(Space.M), ctx.dp(Space.S))
@@ -126,24 +129,29 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     private fun rail(): View {
         val c = context
+        // short radios (480 dp): smaller buttons and gaps, so all eight fit (Paul 17.12.: phone button added)
+        val dm = c.resources.displayMetrics
+        val short = dm.heightPixels / dm.density < 560
+        val big = if (short) Tokens.Touch.MIN else Tokens.Touch.MAIN
+        val gap = c.dp(if (short) Space.XS else Space.S)
         val col = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, c.dp(Space.M), 0, c.dp(Space.M))
+            setPadding(0, c.dp(if (short) Space.XS else Space.M), 0, c.dp(if (short) Space.XS else Space.M))
         }
         clock = Label(c, Tokens.Type.NUMERIC).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
-        col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = c.dp(Space.M) })
-        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_MUSIC to R.drawable.gd_music, PAGE_MESSAGES to R.drawable.gd_messages)) {
-            val b = roundButton(c, icon, Tokens.Touch.MAIN, GlassButton.Style.QUIET) { show(id) }
+        col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_MUSIC to R.drawable.gd_music, PAGE_PHONE to R.drawable.gd_phone, PAGE_MESSAGES to R.drawable.gd_messages)) {
+            val b = roundButton(c, icon, big, GlassButton.Style.QUIET) { show(id) }
             railButtons[id] = b
             val holder = FrameLayout(c).apply { clipChildren = false }
-            holder.addView(b, LayoutParams(c.dp(Tokens.Touch.MAIN), c.dp(Tokens.Touch.MAIN), Gravity.CENTER))
+            holder.addView(b, LayoutParams(c.dp(big), c.dp(big), Gravity.CENTER))
             if (id == PAGE_MESSAGES) holder.addView(messagesBadge.apply { count(0) }, LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
-            col.addView(holder, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MAIN), c.dp(Tokens.Touch.MAIN)).apply { bottomMargin = c.dp(Space.S) })
+            col.addView(holder, LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
         }
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         // the assistant: biggest, always in the same place under the thumb
-        col.addView(roundButton(c, R.drawable.gd_mic, Tokens.Touch.MAIN, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
-            LinearLayout.LayoutParams(c.dp(Tokens.Touch.MAIN), c.dp(Tokens.Touch.MAIN)).apply { bottomMargin = c.dp(Space.S) })
+        col.addView(roundButton(c, R.drawable.gd_mic, big, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
+            LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
         // the app grid ("launcher"), at the bottom like in Android Auto
         val apps = roundButton(c, R.drawable.gd_grid, Tokens.Touch.MIN, GlassButton.Style.QUIET) { show(PAGE_APPS) }
         railButtons[PAGE_APPS] = apps
@@ -153,9 +161,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             app.glassdrive.link.Status.session?.sendControl("t" to "radioHome")
         }, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)))
         // like Android Auto: the rail sits on the background, no card around it; the map button wears
-        // the real Google Maps icon
-        runCatching { context.packageManager.getApplicationIcon(app.glassdrive.maps.MapsHost.MAPS) }.getOrNull()
-            ?.let { railButtons[PAGE_HOME]?.setAppIcon(it) }
+        // the real icon of the navigation app (Maps, Blitzer.de ...)
+        updateRailNav()
         return col
     }
 
@@ -183,6 +190,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         when (id) {
             PAGE_MUSIC -> MusicPage(this)
             PAGE_MESSAGES -> MessagesPage(this)
+            PAGE_PHONE -> PhonePage(this)
             PAGE_SETTINGS -> CarSettingsPage(this)
             PAGE_APPS -> HomePage(this)
             else -> if (id.startsWith(APP_PREFIX)) AppPage(this, id.removePrefix(APP_PREFIX)) else DashboardPage(this)
@@ -193,7 +201,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     fun openApp(pkg: String) = show(APP_PREFIX + pkg)
 
     fun show(page: String, animate: Boolean = true) {
-        val id = if (page == PAGE_MAPS || page == APP_PREFIX + app.glassdrive.maps.MapsHost.MAPS) PAGE_HOME else page
+        // a navigation app takes the map's place instead of opening as an app (Paul 17.12.: Blitzer.de)
+        if (page.startsWith(APP_PREFIX) && NavApps.isNav(context, page.removePrefix(APP_PREFIX))) { setNavApp(page.removePrefix(APP_PREFIX)); return }
+        val id = if (page == PAGE_MAPS) PAGE_HOME else page
         if (id == current) { if (id != PAGE_HOME) page(id).back(); return }
         val old = pages[current]
         val p = page(id)
@@ -211,6 +221,24 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         layoutSide()
         p.shown()
         updateCover()
+    }
+
+    /** Swaps the navigation app in the map's place; the old one gets its display released. */
+    fun setNavApp(pkg: String) {
+        val old = settings.navApp
+        if (pkg != old) {
+            settings.navApp = pkg
+            mapView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            mapView = null
+            app.glassdrive.maps.MapsHost.releaseApp(old)
+            updateRailNav()
+        }
+        if (current == PAGE_HOME) { layoutSide(); pages[PAGE_HOME]?.shown() } else show(PAGE_HOME)
+    }
+
+    private fun updateRailNav() {
+        runCatching { context.packageManager.getApplicationIcon(settings.navApp) }.getOrNull()
+            ?.let { railButtons[PAGE_HOME]?.setAppIcon(it) }
     }
 
     fun back(): Boolean {
@@ -341,10 +369,14 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         return panel
     }
 
-    private val sideLeft get() = settings.mediaSide == "left"
+    /** Side column on the left: only the start page follows the setting; every other page sits left
+     *  with the map on the right (Paul 17.12.: "App-Raster und Apps alles auf der linken Seite"). */
+    private val sideLeft get() = current == PAGE_HOME && settings.mediaSide == "left"
+    private var arrangedLeft: Boolean? = null
 
     /** rail | main | side, or rail | side | main when the side column is set to the left. */
     private fun arrangeRow() {
+        arrangedLeft = sideLeft
         row.removeAllViews()
         row.addView(railView, LinearLayout.LayoutParams(context.dp(RAIL_DP), -1))
         val sideLp = LinearLayout.LayoutParams(side.layoutParams?.width ?: 0, -1)
@@ -369,6 +401,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             else -> CARD_MAP
         }
         val w = sideWidthPx(half = card == CARD_APP)
+        if (arrangedLeft != sideLeft) arrangeRow()
         setCarded(w > 0 && current != PAGE_HOME && card != null)
         side.removeAllViews()
         if (w == 0 || card == null) {
@@ -420,7 +453,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         if (mapView != null && mapView?.parent === slot) { mapSlot = slot; return }
         mapSlot = slot
         slot.removeAllViews()
-        val v = mapView ?: MapsPage.mapOrHint(context, { mapView = null; mapSlot?.let { s -> s.postDelayed({ mapInto(s) }, 1500) } })
+        val v = mapView ?: MapsPage.mapOrHint(context, settings.navApp, { mapView = null; mapSlot?.let { s -> s.postDelayed({ mapInto(s) }, 1500) } })
             .also { if (it is app.glassdrive.maps.MapsView) mapView = it }
         (v.parent as? android.view.ViewGroup)?.removeView(v)
         slot.addView(v, LayoutParams(-1, -1))
@@ -505,7 +538,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     companion object {
         const val RAIL_DP = 84
-        const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
+        const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_PHONE = "phone"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
         /** The app grid (was the start page before the AA-like split screen). */
         const val PAGE_APPS = "apps"
         private const val CARD_MAP = "map"; private const val CARD_MEDIA = "media"; private const val CARD_APP = "app"

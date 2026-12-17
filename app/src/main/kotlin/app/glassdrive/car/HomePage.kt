@@ -39,6 +39,8 @@ class HomePage(private val shell: CarShell) : CarPage {
     private val grid = TileGrid(ctx)
     private val letters = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
     private var filter: Char? = null
+    /** Show every phone app, not only the car ones (chip at the end). */
+    private var everything = false
     private var unobserve: (() -> Unit)? = null
 
     override val view: View = LinearLayout(ctx).apply {
@@ -63,10 +65,10 @@ class HomePage(private val shell: CarShell) : CarPage {
 
     override fun hidden() { unobserve?.invoke(); unobserve = null }
 
-    override fun back(): Boolean { if (filter != null) { filter = null; rebuild(); return true }; return false }
+    override fun back(): Boolean { if (filter != null || everything) { filter = null; everything = false; rebuild(); return true }; return false }
 
     private fun rebuild() {
-        val all = GridEntries.all(ctx, shell)
+        val all = GridEntries.all(ctx, shell, everything)
         // letter chips: only letters that exist, "Alle" first
         letters.removeAllViews()
         val firsts = all.map { it.label.firstOrNull()?.uppercaseChar() ?: '#' }.distinct().sorted()
@@ -74,6 +76,7 @@ class HomePage(private val shell: CarShell) : CarPage {
             letters.addView(Chip(ctx, "Alle") { filter = null; rebuild() }.also { it.selectedState = filter == null }, chipLp())
             for (ch in firsts) letters.addView(Chip(ctx, ch.toString()) { filter = ch; rebuild() }.also { it.selectedState = filter == ch }, chipLp())
         }
+        letters.addView(Chip(ctx, if (everything) "Nur Auto-Apps" else "Alle Apps") { everything = !everything; filter = null; rebuild() }.also { it.selectedState = everything }, 0, chipLp())
         grid.removeAllViews()
         for (e in all.filter { f -> filter == null || (f.label.firstOrNull()?.uppercaseChar() ?: '#') == filter }) {
             grid.addView(tile(ctx, e) { edit(e) })

@@ -22,7 +22,7 @@ class GridEntry(val id: String, val label: String, val source: AppIcon.Source, v
 
 /** What the grid shows: favourites in Paul's order, then the rest alphabetically, minus hidden ones. */
 object GridEntries {
-    fun all(ctx: Context, shell: CarShell): List<GridEntry> {
+    fun all(ctx: Context, shell: CarShell, everything: Boolean = false): List<GridEntry> {
         val s = GdApp.of(ctx).settings
         val modules = listOf(
             GridEntry("module:music", "Musik", AppIcon.Source.Own(R.drawable.gd_music)) { shell.show(CarShell.PAGE_MUSIC) },
@@ -31,7 +31,7 @@ object GridEntries {
             GridEntry("module:settings", "Einstellungen", AppIcon.Source.Own(R.drawable.gd_settings)) { shell.show(CarShell.PAGE_SETTINGS) },
         )
         // Paul 17.12.: the real apps (Spotify, Melo, WhatsApp, ...) on the car screen, not only music
-        val apps = PhoneApps.list(ctx).map { a ->
+        val apps = PhoneApps.list(ctx).filter { everything || it.car || "app:${it.pkg}" in s.favorites }.map { a ->
             GridEntry("app:${a.pkg}", a.label, a.icon?.let { AppIcon.Source.App(it) } ?: AppIcon.Source.Letter(a.label)) {
                 shell.openApp(a.pkg)
             }

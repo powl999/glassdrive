@@ -69,7 +69,7 @@ class Icon(ctx: Context, res: Int, sizeDp: Int = Tokens.IconSize.M, role: Label.
 
 /** A glass panel that holds other views. */
 @SuppressLint("ViewConstructor")
-class GlassPanel(ctx: Context, radiusDp: Int = Tokens.Radius.L, tone: GlassDrawable.Tone = GlassDrawable.Tone.NORMAL, elevated: Boolean = true) : FrameLayout(ctx) {
+open class GlassPanel(ctx: Context, radiusDp: Int = Tokens.Radius.L, tone: GlassDrawable.Tone = GlassDrawable.Tone.NORMAL, elevated: Boolean = true) : FrameLayout(ctx) {
     val glass = GlassDrawable(ctx.dpf(radiusDp), ctx.resources.displayMetrics.density, tone, Theme.isCar(ctx))
     init { glassShape(glass, elevated) }
 }
@@ -120,7 +120,10 @@ class GlassButton(
     fun setAppIcon(d: android.graphics.drawable.Drawable) {
         appIcon = true
         iconView?.let { v ->
-            v.imageTintList = null; v.setImageDrawable(d)
+            v.imageTintList = null
+            // own copy: the same app icon object is drawn in the grid and the media card too, and a shared
+            // drawable takes the bounds of whichever view drew it last (Spotify showed only a green sliver)
+            v.setImageDrawable(d.constantState?.newDrawable(v.resources)?.mutate() ?: d)
             // app icons are pictures, not line icons: show them big like AA does
             v.layoutParams = v.layoutParams?.apply { val px = context.dp(Tokens.IconSize.XL); width = px; height = px }
         }
