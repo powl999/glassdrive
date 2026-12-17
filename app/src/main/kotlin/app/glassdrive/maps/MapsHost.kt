@@ -331,6 +331,9 @@ object MapsHost {
 
     private fun targetFor(ctx: Context, pkg: String, dest: String?): String? = when {
         dest != null -> "-a android.intent.action.VIEW -d '${"google.navigation:q=" + Uri.encode(dest)}' $pkg"
+        // Google Maps' driving mode ("free nav"): no Explore/You/Contribute phone UI, the closest thing
+        // to the Android Auto map (Paul 17.12.: "Maps ist normal wie am Handy, nicht wie in AA")
+        pkg == MAPS -> "-a android.intent.action.VIEW -d 'google.navigation:/?free=1&mode=d&entry=fnls' $MAPS"
         pkg in directActivities -> "-n ${directActivities[pkg]}"
         else -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.component?.let { "-n ${it.flattenToShortString()}" }
     }

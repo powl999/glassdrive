@@ -35,10 +35,10 @@ class MapsView(
                 val resized = w != lastW || hgt != lastH
                 lastW = w; lastH = hgt
                 log("map surface: $pkg ${w}x${hgt}${if (resized) " resize" else ""}")
-                // maps keep the car density; other apps get at least a phone-sized area (~400x800 dp), and smaller than the car UI (Paul 17.12.: "Apps zu groß"), else
-                // e.g. Melo switches to portrait in a narrow pane and its huge cover pushes the controls out (Paul 17.12.)
-                val carDpi = if (app.glassdrive.car.NavApps.isNav(context, pkg)) (if (w < 500) 170 else 190)
-                    else minOf(190, w * 160 / 400, hgt * 160 / 800).coerceAtLeast(120)
+                // one density for every app (150, smaller on short panes), nav apps a bit bigger; the same
+                // scale everywhere instead of one per pane size (Paul 17.12.: "Skalierungen fixen")
+                val carDpi = if (app.glassdrive.car.NavApps.isNav(context, pkg)) (if (w < 500) 160 else 170)
+                    else minOf(150, hgt * 160 / 760).coerceAtLeast(120)
                 // attach and detach run in order on one worker: a quick move of the map (start page,
                 // size change) must never let an older, already destroyed surface win (black map)
                 WORKER.execute {

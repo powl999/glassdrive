@@ -77,6 +77,13 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private lateinit var assistPill: GlassPanel
     private lateinit var assistPillText: Label
 
+    // rail recents: declared before init, rail() fills them
+    private var recentBox: LinearLayout? = null
+    private var recentMax = 5
+    private var recentSize = Tokens.Touch.MAIN
+    private var recentGap = 0
+    private val recentButtons = HashMap<String, GlassButton>()
+
     init {
         addView(backdrop, LayoutParams(-1, -1))
         railView = rail()
@@ -140,7 +147,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         }
         clock = Label(c, Tokens.Type.NUMERIC).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
         col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
-        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_MUSIC to R.drawable.gd_music, PAGE_PHONE to R.drawable.gd_phone, PAGE_MESSAGES to R.drawable.gd_messages)) {
+        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_PHONE to R.drawable.gd_phone, PAGE_MESSAGES to R.drawable.gd_messages)) {
             val b = roundButton(c, icon, big, GlassButton.Style.QUIET) { railTap(id) }
             railButtons[id] = b
             val holder = FrameLayout(c).apply { clipChildren = false }
@@ -149,8 +156,13 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             col.addView(holder, LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
         }
         // apps last used in GlassDrive, newest on top (Paul 17.12.: "so 5 Stück")
+        // like AA: the playing music app and the apps used last sit under the fixed buttons, as many as fit
+        col.addView(View(c).apply { setBackgroundColor(Theme.palette(c).divider) }, LinearLayout.LayoutParams(c.dp(28), c.dp(1)).apply { bottomMargin = gap })
         recentBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        recentMax = if (short) 1 else 5
+        recentSize = big; recentGap = gap
+        val hDp = dm.heightPixels / dm.density
+        val fixedDp = (if (short) 12 else 32) + 26 + 3 * (big + gap / dm.density) + 12 + big + 2 * Tokens.Touch.MIN + 16
+        recentMax = ((hDp - fixedDp) / (big + gap / dm.density)).toInt().coerceIn(1, 5)
         col.addView(recentBox, LinearLayout.LayoutParams(-2, -2))
         updateRecent()
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
@@ -205,8 +217,6 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     /** Opens a phone app on the car screen (next to the map, or full width - setting). */
     fun openApp(pkg: String) { noteRecent(pkg); show(APP_PREFIX + pkg) }
 
-    private var recentBox: LinearLayout? = null
-    private var recentMax = 5
 
     private fun noteRecent(pkg: String) {
         if (NavApps.isNav(context, pkg)) return
@@ -216,14 +226,35 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     private fun updateRecent() {
         val box = recentBox ?: return
-        box.removeAllViews()
+        box.removeAllViews(); recentButtons.clear()
         val pm = context.packageManager
-        val s = context.dp(40)
-        for (pkg in settings.recentApps.filter { pm.getLaunchIntentForPackage(it) != null }.take(recentMax)) {
+        val s = context.dp(recentSize)
+        val playing = MediaHub.now?.pkg
+        val list = (listOfNotNull(playing) + settings.recentApps).distinct()
+            .filter { !NavApps.isNav(context, it) && pm.getLaunchIntentForPackage(it) != null }.take(recentMax)
+        for (pkg in list) {
             val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull() ?: continue
-            val b = roundButton(context, R.drawable.gd_grid, 40, GlassButton.Style.QUIET) { openSideApp(pkg) }
+            val b = roundButton(context, R.drawable.gd_grid, recentSize, GlassButton.Style.QUIET) {
+                if (sideApp == pkg || current == APP_PREFIX + pkg) closeOrShrink(pkg) else openSideApp(pkg)
+            }
             b.setAppIcon(icon)
-            box.addView(b, LinearLayout.LayoutParams(s, s).apply { bottomMargin = context.dp(Space.XS) })
+            b.setOnLongClickListener { settings.recentApps = settings.recentApps - pkg; updateRecent(); true }
+            recentButtons[pkg] = b
+            box.addView(b, LinearLayout.LayoutParams(s, s).apply { bottomMargin = recentGap })
+        }
+        markRecent()
+    }
+
+    private fun markRecent() {
+        for ((pkg, b) in recentButtons) b.selectedState = sideApp == pkg || current == APP_PREFIX + pkg
+    }
+
+    /** Tap on the open app's rail icon: a full app gets small again, a small one goes back to the map. */
+    private fun closeOrShrink(pkg: String) {
+        when {
+            current == APP_PREFIX + pkg && appFull -> { appFull = false; layoutSide() }
+            current == APP_PREFIX + pkg -> show(PAGE_HOME)
+            else -> closeSideApp()
         }
     }
 
@@ -245,6 +276,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             p.view.animate().alpha(1f).setDuration(Tokens.Motion.NORMAL).setInterpolator(Theme.interpolator(Tokens.Motion.DECELERATE)).start()
         } else p.view.alpha = 1f
         railButtons.forEach { (k, b) -> b.selectedState = k == id }
+        markRecent()
         layoutSide()
         p.shown()
         updateCover()
@@ -282,9 +314,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         val pkg = MediaHub.now?.pkg
         if (pkg == railMusicPkg) return
         railMusicPkg = pkg
-        val b = railButtons[PAGE_MUSIC] ?: return
-        val icon = pkg?.let { p -> app.glassdrive.media.MediaApps.find(context, p)?.icon ?: runCatching { context.packageManager.getApplicationIcon(p) }.getOrNull() }
-        if (icon != null) b.setAppIcon(icon) else b.setIcon(R.drawable.gd_music)
+        updateRecent()
     }
 
     private fun updateCover() {
@@ -434,6 +464,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
      * (big map) gets the media card, music and messages get the map. Grid and settings stay full width.
      */
     private fun layoutSide() {
+        markRecent()
         // Paul 17.12.: every other page only pushes the map to the side (like AA); a phone app may
         // take the full width (setting / button on the app page)
         val card = when {
