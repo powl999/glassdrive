@@ -67,4 +67,12 @@ class NotifyRulesTest {
         assertEquals("5 Std", NotifyRules.age(21_599_000, 0, clock))
         assertEquals("09:15", NotifyRules.age(21_600_000, 0, clock))    // exactly 6 h flips to the clock
     }
+
+    @Test fun snapchatKind() {
+        assertEquals("Snap", NotifyRules.kind("com.snapchat.android", "hat dir einen Snap gesendet"))
+        assertEquals("Snap", NotifyRules.kind("com.snapchat.android", "\uD83D\uDCF8 von Tom"))
+        assertEquals("Chat", NotifyRules.kind("com.snapchat.android", "hat dir einen Chat gesendet"))
+        assertEquals("Chat", NotifyRules.kind("com.snapchat.android", "na wie gehts"))
+        assertEquals(null, NotifyRules.kind("com.whatsapp", "Snap"))
+    }
 }

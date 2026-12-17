@@ -19,7 +19,10 @@ class TypeService : AccessibilityService() {
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
 
     private fun typeOn(displayId: Int, text: String): Boolean {
-        val windows = windowsOnAllDisplays.get(displayId).orEmpty()
+        val all = windowsOnAllDisplays
+        val windows = all.get(displayId).orEmpty()
+        L.i("type", "display $displayId: ${windows.size} windows (displays with windows: ${(0 until all.size()).map { all.keyAt(it) }})")
+        windows.forEach { w -> val r = w.root; L.i("type", "window root=${r != null} nodes=${r?.let(::count) ?: 0} setText=${r?.let(::firstSettable) != null}") }
         val field = windows.firstNotNullOfOrNull { w -> w.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
             ?: windows.firstNotNullOfOrNull { w -> w.root?.let(::firstEditable) }
             ?: return false
@@ -30,8 +33,16 @@ class TypeService : AccessibilityService() {
         return ok
     }
 
+    private fun count(n: AccessibilityNodeInfo): Int { var c = 1; for (i in 0 until n.childCount) n.getChild(i)?.let { c += count(it) }; return c }
+
+    private fun firstSettable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (n.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) return n
+        for (i in 0 until n.childCount) n.getChild(i)?.let(::firstSettable)?.let { return it }
+        return null
+    }
+
     private fun firstEditable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (n.isEditable) return n
+        if (n.isEditable || n.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) return n
         for (i in 0 until n.childCount) n.getChild(i)?.let(::firstEditable)?.let { return it }
         return null
     }

@@ -37,6 +37,21 @@ object NotifyRules {
     /** IMPORTANCE_DEFAULT on Android: below that a notification makes no sound and is no message. */
     const val IMPORTANCE_DEFAULT = 3
 
+    /**
+     * What kind of message, shown even when the text is hidden (Paul 17.12.: Snapchat, "ob Snaps oder
+     * Chats"). Only the kind leaves the text, never words of it. null = no kind for that app.
+     */
+    fun kind(pkg: String, text: String?): String? {
+        if (pkg != "com.snapchat.android") return null
+        val t = (text ?: "").replace("Snapchat", "", ignoreCase = true).lowercase()
+        return when {
+            Regex("\\bsnaps?\\b").containsMatchIn(t) || "\uD83D\uDCF8" in t || "\uD83D\uDCF7" in t -> "Snap"
+            "video" in t -> "Snap"
+            t.isBlank() -> null
+            else -> "Chat"
+        }
+    }
+
     fun keep(f: Facts): Boolean =
         !f.own && !f.ongoing && !f.foregroundService && !f.groupSummary && !f.media && f.hasContent &&
             f.category !in SKIP_CATEGORIES && f.importance >= IMPORTANCE_DEFAULT

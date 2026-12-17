@@ -37,6 +37,8 @@ fun headline(m: NotifyHub.Msg, shown: Shown) = if (shown == Shown.APP) m.app els
 fun preview(m: NotifyHub.Msg, shown: Shown): String = when {
     shown == Shown.FULL && m.text != null -> (m.sender?.let { "$it: " } ?: "") + m.text
     shown == Shown.APP -> "Neue Nachricht"
+    // Snapchat: Snap or Chat, without the text
+    NotifyRules.kind(m.pkg, m.text) != null -> NotifyRules.kind(m.pkg, m.text)!! + (m.sender?.let { " von $it" } ?: "")
     m.lines.size > 1 -> "${m.lines.size} Nachrichten" + (m.sender?.let { " · $it" } ?: "")
     else -> m.sender?.let { "Nachricht von $it" } ?: "Neue Nachricht"
 }

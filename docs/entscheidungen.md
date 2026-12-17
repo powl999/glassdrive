@@ -281,3 +281,4 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Musik startet mit dem Radio (letzte App, Medientaste PLAY / playFrom) und pausiert 6 s nach Verbindungsende (Medientaste PAUSE über AudioManager, weil die eigene Media-Verbindung dann schon zu ist). Nur nach echter Sitzung, Schalter in den Einstellungen.
 - Navi-Knopf schließt jede offene App, auch im Vollbild (Paul 17.12.: Melo schloss nicht).
 - Tastatur-Knopf auf der Karte nur bei Google Maps.
+- Snapchat: „Snap“ oder „Chat“ wird angezeigt, auch wenn der Text ausgeblendet ist (NotifyRules.kind, nur die Art, nie Wörter).

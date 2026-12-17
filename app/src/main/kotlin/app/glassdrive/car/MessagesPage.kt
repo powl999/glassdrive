@@ -166,6 +166,7 @@ class MessagesPage(private val shell: CarShell) : CarPage {
                     level == NotifyRules.LEVEL_FULL -> "Text nur im Stand sichtbar"
                     else -> "Text ausgeblendet – unten „Mit Text“ wählen"
                 }
+                NotifyRules.kind(m.pkg, m.text)?.let { k -> col.addView(Label(ctx, Tokens.Type.HEADLINE).apply { text = k }, lp(Space.S)) }
                 col.addView(note(R.drawable.gd_lock, why), lp(Space.L))
             }
         }
