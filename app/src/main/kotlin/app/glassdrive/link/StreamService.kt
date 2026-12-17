@@ -69,6 +69,7 @@ class StreamService : Service(), PhoneSession.Listener {
     }
 
     private fun linkLoop() {
+        var lastLink = SystemClock.elapsedRealtime()
         while (wanted) {
             val t0 = SystemClock.elapsedRealtime()
             try {
@@ -89,8 +90,18 @@ class StreamService : Service(), PhoneSession.Listener {
             if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt < 30_000) {
                 backoff.reset()
             }
+            if (connectedAt > 0) lastLink = SystemClock.elapsedRealtime()
             connectedAt = 0
             if (!wanted) break
+            // No radio for a while: stop instead of probing forever. Every Wi-Fi Direct join pulls the
+            // phone's Wi-Fi away from wireless Android Auto (Paul 17.12.: AA did not connect in the car
+            // while GlassDrive kept retrying). Radio presence / USB / the app start it again.
+            if (SystemClock.elapsedRealtime() - lastLink > GIVE_UP_MS && AccessoryConn.find(this) == null) {
+                L.i("service", "no radio for ${GIVE_UP_MS / 1000} s - stopping")
+                Status.set(Status.State.IDLE, getString(R.string.status_no_radio))
+                main.post { stopLink(); stopSelf() }
+                break
+            }
             val d = backoff.next()
             Status.retryInMs = d
             L.i("service", "retry in $d ms")
@@ -332,6 +343,8 @@ class StreamService : Service(), PhoneSession.Listener {
 
     companion object {
         const val ACTION_STOP = "app.glassdrive.STOP"
+        /** Give up after this long without any radio (see linkLoop). */
+        const val GIVE_UP_MS = 3 * 60_000L
         const val EXTRA_REASON = "reason"
         private const val CHANNEL = "link"
         private const val NOTIF_ID = 1

@@ -2,6 +2,7 @@
 <resources>
     <string name="channel_link">Verbindung zum Radio</string>
     <string name="status_connecting">Verbindet mit dem Radio …</string>
+    <string name="status_no_radio">Kein Radio gefunden – pausiert, damit Android Auto frei ist</string>
     <string name="status_connected">Verbunden mit %1$s</string>
     <string name="status_waiting">Wartet auf das Radio</string>
     <string name="action_stop">Beenden</string>
