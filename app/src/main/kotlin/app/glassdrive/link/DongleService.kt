@@ -120,7 +120,7 @@ class DongleService : Service() {
                 if (!running) break
                 try {
                     val bt = device.createRfcommSocketToServiceRecord(uuid)
-                    adapter.cancelDiscovery()
+                    runCatching { adapter.cancelDiscovery() }   // needs BLUETOOTH_SCAN; we never scan, so optional
                     bt.connect()
                     L.i("dongle", "RFCOMM connected: ${device.name} ${device.address}")
                     Status.set(Status.State.HANDSHAKE, "Dongle: ${device.name ?: "Auto"}")

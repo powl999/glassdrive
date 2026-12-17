@@ -315,3 +315,4 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - DHU-Benchpfad (Port 5277) bleibt: PC als Kopfhörer ohne Dongle im Auto (`adb forward tcp:5277 tcp:5277` + `desktop-head-unit --adb=5277`).
 - Bewusst offen: MediaHub-Autoplay wie v1 (`resumeAutoplay` gibt es in v2 nicht), Mikro/Assistent über den Dongle, RateControl für den AAP-Videostream (die v1-feste Bitrate ist bewährt).
 - 2.10.0 (code 300): Dongle-Modus gebaut; Pre-Release, bis Paul es am echten Dongle geprüft hat.
+- 2.10.1: Dongle-Modus verband sich im Auto nicht: `adapter.cancelDiscovery()` vor dem RFCOMM-Connect wirft ohne BLUETOOTH_SCAN eine SecurityException („AutoKit-7548: Need android.permission.BLUETOOTH_SCAN“), jeder Versuch brach ab. Jetzt optional (runCatching) und BLUETOOTH_SCAN (neverForLocation) deklariert.
