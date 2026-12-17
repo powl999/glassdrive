@@ -295,3 +295,4 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Cover: Melo gibt das Cover als Web-Adresse; MediaHub lädt jetzt auch http(s) (auf ~600 px verkleinert). Das ist das Bild, das die Musik-App selbst angibt, kein eigener Dienst.
 - Navi-Knopf auf der Startseite klappt die Musikkarte weg (Karte volle Breite) und wieder her. Paul hatte die Karte für das noch offene Melo gehalten.
 - Neu unter „Aussehen“: Akzentfarbe (6), Uhr groß/klein, Wetter und Datum an/aus, Musikkarte auf der Startseite an/aus.
+- 2.9.3: Navi-Knopf klappt die Musikkarte doch nicht mehr weg (Paul: „die Music Card soll nicht verschwinden, nur eine Vollbild-App“). Er schließt nur offene Apps; eine weggeklappte Karte kommt damit zurück.

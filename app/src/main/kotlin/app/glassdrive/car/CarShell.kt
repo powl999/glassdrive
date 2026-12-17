@@ -425,8 +425,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             // Paul 17.12.: an app beside the map goes away when the map (Maps / Blitzer.de) is tapped
             id == PAGE_HOME && current.startsWith(APP_PREFIX) -> { val p = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(p) }
             id == PAGE_HOME && sideApp != null -> { if (current != PAGE_HOME) show(PAGE_HOME); closeSideApp() }
-            // Paul 17.12.: nav button on the start page folds the music card away (map full width) and back
-            id == PAGE_HOME && current == PAGE_HOME -> { cardHidden = !cardHidden; layoutSide() }
+            // Paul 17.12.: the music card never goes away from the nav button, only an app does
+            id == PAGE_HOME && current == PAGE_HOME -> { if (cardHidden && settings.homeCard == "on") { cardHidden = false; layoutSide() } }
             id == PAGE_MUSIC && MediaHub.now?.pkg != null -> openMusicApp()
             else -> show(id)
         }
