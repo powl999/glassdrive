@@ -144,7 +144,7 @@ class MediaCard(private val shell: CarShell) : FrameLayout(shell.context) {
         }
         player.visibility = VISIBLE; empty.visibility = GONE
         val app = MediaApps.find(ctx, n.pkg)
-        appName.text = app?.label ?: n.pkg
+        appName.text = app?.label ?: runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(n.pkg, 0)).toString() }.getOrDefault(n.pkg)
         appIcon.set(app?.icon?.let { AppIcon.Source.App(it) } ?: AppIcon.Source.Own(R.drawable.gd_music))
         if (t.art != null) cover.setImageBitmap(t.art) else cover.setImageResource(R.drawable.gd_disc)
         cover.imageTintList = if (t.art == null) ColorStateList.valueOf(Theme.palette(ctx).textTertiary) else null

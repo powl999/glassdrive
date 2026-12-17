@@ -36,19 +36,26 @@ class MapsView(
                 lastW = w; lastH = hgt
                 log("map surface: $pkg ${w}x${hgt}${if (resized) " resize" else ""}")
                 val carDpi = if (w < 500) 210 else 240
-                Thread({
+                // attach and detach run in order on one worker: a quick move of the map (start page,
+                // size change) must never let an older, already destroyed surface win (black map)
+                WORKER.execute {
+                    if (!h.surface.isValid) return@execute
                     val ok = MapsHost.attach(context, pkg, h.surface, w, hgt, carDpi, log)
                     main.post {
                         live = ok
                         if (ok) postDelayed({ if (live) MapsHost.ensureRunning(context, pkg) }, 800)
                         else { removeAllViews(); addView(fallback(), LayoutParams(-1, -1)) }
                     }
-                }, "map-attach").start()
+                }
             }
-            override fun surfaceDestroyed(h: SurfaceHolder) { live = false; MapsHost.detach(pkg) }
+            override fun surfaceDestroyed(h: SurfaceHolder) { live = false; WORKER.execute { MapsHost.detach(pkg) } }
         })
     }
 
     override fun onInterceptTouchEvent(e: MotionEvent) = live
     override fun onTouchEvent(e: MotionEvent): Boolean { if (live) MapsHost.touch(pkg, e); return live }
+
+    companion object {
+        private val WORKER = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "map-attach").apply { isDaemon = true } }
+    }
 }

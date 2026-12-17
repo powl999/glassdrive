@@ -53,6 +53,7 @@ object MapsHost {
     private val started = HashSet<String>()
     private val detached = HashSet<String>()
     private val recoveryAttempts = HashMap<String, Int>()
+
     private var virtualDevice: Any? = null
     private var assocId: Int? = null
     private val directActivities = mapOf(
@@ -81,20 +82,32 @@ object MapsHost {
             .setFlags(displayFlags(true))
             .build()
         fun tryCreate(vd: Any): VirtualDisplay? = runCatching {
-            val d = vd.javaClass.getMethod(
-                "createVirtualDisplay",
-                android.hardware.display.VirtualDisplayConfig::class.java,
-                java.util.concurrent.Executor::class.java,
-                VirtualDisplay.Callback::class.java,
-            ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as? VirtualDisplay
-            if (d != null) return@runCatching d
-            null
+            // The server creates the display for the (shell-owned) virtual device, then the client
+            // looks it up through DisplayManagerGlobal with OUR uid; a shell-owned private display is
+            // invisible to us, so the lookup failed ("Could not obtain display info for newly created
+            // virtual display", 17.12. on the A059P) and the display was released again. During the
+            // call the process-wide DisplayManagerGlobal therefore talks to the display service as shell.
+            val d = asShellDisplayGlobal {
+                vd.javaClass.getMethod(
+                    "createVirtualDisplay",
+                    android.hardware.display.VirtualDisplayConfig::class.java,
+                    java.util.concurrent.Executor::class.java,
+                    VirtualDisplay.Callback::class.java,
+                ).invoke(vd, cfg, java.util.concurrent.Executor { it.run() }, null) as? VirtualDisplay
+            }
+            if (d == null) log("virtual device display: none returned")
+            d
         }.onFailure { t -> log("virtual device display fallback: ${t.cause ?: t}") }.getOrNull()
 
-        ensureVirtualDevice(ctx, wrapBinder = true)?.let { tryCreate(it) }?.let { return it }
+        ensureVirtualDevice(ctx, wrapBinder = true)?.let { tryCreate(it) }?.let { log("virtual device display ${it.display.displayId} (stays on while locked)"); return it }
         runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
-        ensureVirtualDevice(ctx, wrapBinder = false)?.let { tryCreate(it) }?.let { return it }
+        ensureVirtualDevice(ctx, wrapBinder = false)?.let { tryCreate(it) }?.let { log("virtual device display ${it.display.displayId} (stays on while locked)"); return it }
         runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
+        // Plain private display: runs with the phone asleep, but the keyguard covers it while the phone
+        // is locked (black map). Tried on 17.12.: OWN_DISPLAY_GROUP + ALWAYS_UNLOCKED instead gives a
+        // display that starts OFF and follows the phone's power; waking it wakes the phone screen too.
+        // So that is not used.
+        log("plain display (map is black while the phone is locked)")
         return shellDisplayManager(ctx).createVirtualDisplay(name, w, h, dpi, surface, displayFlags(true))
     }
 
@@ -152,6 +165,29 @@ object MapsHost {
         pat.find(shellSync("cmd companiondevice list 0"))?.groupValues?.get(1)?.toIntOrNull()?.let { assocId = it; return it }
         val out = shellSync("cmd companiondevice associate 0 com.android.shell 02:00:00:00:00:42 android.app.role.COMPANION_DEVICE_APP_STREAMING")
         return Regex("""mId=(\d+)""").find(out)?.groupValues?.get(1)?.toIntOrNull()?.also { assocId = it }
+    }
+
+    /** The display service as seen through Shizuku (calls run as shell). */
+    private fun shellDisplayService(): Any {
+        HiddenApiBypass.addHiddenApiExemptions("")
+        val stub = Class.forName("android.hardware.display.IDisplayManager\$Stub")
+        return stub.getMethod("asInterface", IBinder::class.java).invoke(null, ShizukuBinderWrapper(SystemServiceHelper.getSystemService("display")))!!
+    }
+
+    private val globalLock = Any()
+
+    /**
+     * Runs [block] while the process-wide DisplayManagerGlobal talks to the display service as shell,
+     * then puts our own connection back. Short (one display creation); [globalLock] keeps two such
+     * calls from interleaving.
+     */
+    private fun <T> asShellDisplayGlobal(block: () -> T): T = synchronized(globalLock) {
+        val cls = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val global = cls.getMethod("getInstance").invoke(null)
+        val field = cls.getDeclaredField("mDm").apply { isAccessible = true }
+        val own = field.get(global)
+        field.set(global, shellDisplayService())
+        try { block() } finally { field.set(global, own) }
     }
 
     /** A DisplayManager bound to the display service through Shizuku, attributing calls to shell. */

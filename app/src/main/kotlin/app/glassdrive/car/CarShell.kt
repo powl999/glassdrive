@@ -309,6 +309,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     /** Puts the map into [slot], taking it out of wherever it was (only one map display exists). */
     fun mapInto(slot: FrameLayout) {
+        // already there: do not take it out and back in (that recreates the surface for nothing)
+        if (mapView != null && mapView?.parent === slot) { mapSlot = slot; return }
         mapSlot = slot
         slot.removeAllViews()
         val v = mapView ?: MapsPage.mapOrHint(context, { mapView = null; mapSlot?.let { s -> s.postDelayed({ mapInto(s) }, 1500) } })
