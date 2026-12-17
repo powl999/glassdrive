@@ -55,12 +55,12 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     /** Holds [content]; in the split screen [content] sits in a glass card, like an app in AA. */
     private val mainArea = FrameLayout(ctx)
     private val mainCard = GlassPanel(ctx, Tokens.Radius.XL)
-    /** Side column of the split screen (AA "Coolwalk"): two card slots. */
-    private val side = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-    private val sideTop = FrameLayout(ctx)
-    private val sideBottom = FrameLayout(ctx)
-    private val mediaCard by lazy { MediaMiniCard(this) }
-    private val messagesCard by lazy { MessagesMiniCard(this) }
+    /** Side column of the split screen (AA "Coolwalk"): one card, left or right (setting). */
+    private val side = FrameLayout(ctx)
+    private val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    private val railView: View
+    private val mediaCard by lazy { MediaCard(this) }
+    private val settings = app.glassdrive.GdApp.of(ctx).settings
     /** The one live map (one virtual display): moved between the big card and the side column. */
     private var mapView: View? = null
     private var mapSlot: FrameLayout? = null
@@ -78,16 +78,10 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     init {
         addView(backdrop, LayoutParams(-1, -1))
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(rail(), LinearLayout.LayoutParams(ctx.dp(RAIL_DP), -1))
+        railView = rail()
         mainArea.addView(content, LayoutParams(-1, -1))
-        row.addView(mainArea, LinearLayout.LayoutParams(0, -1, 1f))
-        side.setPadding(0, ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M))
-        side.addView(sideTop, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = ctx.dp(Space.M) })
-        side.addView(sideBottom, LinearLayout.LayoutParams(-1, 0, 1f))
         side.visibility = GONE
-        row.addView(side, LinearLayout.LayoutParams(0, -1))
-        backdrop.addView(row, LayoutParams(-1, -1))
+        arrangeRow()
         addView(sheetLayer, LayoutParams(-1, -1))
         addView(bannerLayer, LayoutParams(-1, -1))
         // assistant phase pill (12f): bottom centre, calm glass, only while the assistant runs
@@ -112,6 +106,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         // no banner on the messages page itself: the list shows the new message right away
         unobserve += NotifyHub.onBanner { m -> if (current != PAGE_MESSAGES) banner.show(m) }
         unobserve += Assist.observe { p -> updateAssistPill(p) }
+        unobserve += settings.observe { k -> if (k == app.glassdrive.Settings.K_MEDIA_SIDE) { arrangeRow(); layoutSide() } }
         setUnread(NotifyHub.unread)
         tickClock()
         updateCover()
@@ -242,35 +237,46 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         return ((contentDp * SIDE_FRACTION).coerceIn(SIDE_MIN_DP.toFloat(), SIDE_MAX_DP.toFloat()) * d).toInt()
     }
 
+    private val sideLeft get() = settings.mediaSide == "left"
+
+    /** rail | main | side, or rail | side | main when the side column is set to the left. */
+    private fun arrangeRow() {
+        row.removeAllViews()
+        row.addView(railView, LinearLayout.LayoutParams(context.dp(RAIL_DP), -1))
+        val sideLp = LinearLayout.LayoutParams(side.layoutParams?.width ?: 0, -1)
+        val mainLp = LinearLayout.LayoutParams(0, -1, 1f)
+        if (sideLeft) { row.addView(side, sideLp); row.addView(mainArea, mainLp) }
+        else { row.addView(mainArea, mainLp); row.addView(side, sideLp) }
+        val m = context.dp(Space.M)
+        side.setPadding(if (sideLeft) m else 0, m, if (sideLeft) 0 else m, m)
+        if (row.parent == null) backdrop.addView(row, LayoutParams(-1, -1))
+    }
+
     /**
-     * What the side column shows next to the current page: the home page (big map) gets media and
-     * messages, an app gets the map plus the other small card. Grid and settings stay full width.
+     * What the side column shows next to the current page (one card, Paul 17.12.): the home page
+     * (big map) gets the media card, music and messages get the map. Grid and settings stay full width.
      */
     private fun layoutSide() {
-        val cards = when (current) {
-            PAGE_HOME -> listOf(CARD_MEDIA, CARD_MESSAGES)
-            PAGE_MUSIC -> listOf(CARD_MAP, CARD_MESSAGES)
-            PAGE_MESSAGES -> listOf(CARD_MAP, CARD_MEDIA)
-            else -> emptyList()
+        val card = when (current) {
+            PAGE_HOME -> CARD_MEDIA
+            PAGE_MUSIC, PAGE_MESSAGES -> CARD_MAP
+            else -> null
         }
         val w = sideWidthPx()
-        setCarded(w > 0 && current != PAGE_HOME && cards.isNotEmpty())
-        sideTop.removeAllViews(); sideBottom.removeAllViews()
-        if (w == 0 || cards.isEmpty()) {
+        setCarded(w > 0 && current != PAGE_HOME && card != null)
+        side.removeAllViews()
+        if (w == 0 || card == null) {
             side.visibility = GONE
             if (current != PAGE_HOME) releaseMap()
             return
         }
-        (side.layoutParams as LinearLayout.LayoutParams).width = w + side.paddingRight
+        (side.layoutParams as LinearLayout.LayoutParams).width = w + context.dp(Space.M)
         side.visibility = VISIBLE
-        if (CARD_MAP !in cards && current != PAGE_HOME) releaseMap()
-        for ((slot, card) in listOf(sideTop to cards[0], sideBottom to cards[1])) {
-            (slot.layoutParams as LinearLayout.LayoutParams).weight = if (card == CARD_MAP) 1.3f else 1f
-            when (card) {
-                CARD_MAP -> slot.addView(mapCard(), LayoutParams(-1, -1))
-                CARD_MEDIA -> { (mediaCard.parent as? android.view.ViewGroup)?.removeView(mediaCard); slot.addView(mediaCard, LayoutParams(-1, -1)) }
-                else -> { (messagesCard.parent as? android.view.ViewGroup)?.removeView(messagesCard); slot.addView(messagesCard, LayoutParams(-1, -1)) }
-            }
+        if (card == CARD_MAP) side.addView(mapCard(), LayoutParams(-1, -1))
+        else {
+            if (current != PAGE_HOME) releaseMap()
+            (mediaCard.parent as? android.view.ViewGroup)?.removeView(mediaCard)
+            side.addView(mediaCard, LayoutParams(-1, -1))
         }
         side.requestLayout()
     }
@@ -393,7 +399,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
         /** The app grid (was the start page before the AA-like split screen). */
         const val PAGE_APPS = "apps"
-        private const val CARD_MAP = "map"; private const val CARD_MEDIA = "media"; private const val CARD_MESSAGES = "messages"
+        private const val CARD_MAP = "map"; private const val CARD_MEDIA = "media"
         /** Content width (without rail) from which the side column is shown; below: one card, like AA. */
         const val SPLIT_MIN_DP = 640
         const val SIDE_FRACTION = 0.36f; const val SIDE_MIN_DP = 260; const val SIDE_MAX_DP = 420

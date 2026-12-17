@@ -45,7 +45,9 @@ class CarSettingsPage(private val shell: CarShell) : CarPage {
             c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Hell / Dunkel" }, lp(Space.XS))
             c.addView(h(Segmented(ctx, listOf("auto" to "Auto", "light" to "Hell", "dark" to "Dunkel"), settings.theme) { settings.theme = it; Theme.refresh(ctx) }), lp(Space.M))
             c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Glas-Effekte" }, lp(Space.XS))
-            c.addView(h(Segmented(ctx, listOf("auto" to "Auto", "off" to "Aus", "reduced" to "Reduziert", "full" to "Voll"), settings.effects) { settings.effects = it; Theme.refresh(ctx) }))
+            c.addView(h(Segmented(ctx, listOf("auto" to "Auto", "off" to "Aus", "reduced" to "Reduziert", "full" to "Voll"), settings.effects) { settings.effects = it; Theme.refresh(ctx) }), lp(Space.M))
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Musik-Karte" }, lp(Space.XS))
+            c.addView(h(Segmented(ctx, listOf("left" to "Links", "right" to "Rechts"), settings.mediaSide) { settings.mediaSide = it }))
         }, lp(Space.M))
 
         left.addView(panel("Nachrichten") { c ->
