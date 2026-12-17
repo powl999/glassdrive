@@ -100,7 +100,7 @@ class MediaCard(private val shell: CarShell) : FrameLayout(shell.context) {
         col.addView(empty, LinearLayout.LayoutParams(-1, 0, 1f))
         panel.addView(col, LayoutParams(-1, -1))
         addView(panel, LayoutParams(-1, -1))
-        val open = { shell.show(CarShell.PAGE_MUSIC) }
+        val open = { shell.openMusicApp() }
         cover.setOnClickListener { open() }
         title.setOnClickListener { open() }
         head.setOnClickListener { open() }
@@ -178,7 +178,7 @@ class MediaCard(private val shell: CarShell) : FrameLayout(shell.context) {
         empty.addView(Label(ctx, Tokens.Type.HEADLINE).apply { gravity = Gravity.CENTER; text = "Keine Musik" }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = ctx.dp(Space.M) })
         val last = GdApp.of(ctx).settings.lastMediaPackage
         for (a in MediaApps.list(ctx).sortedByDescending { it.pkg == last }.take(3))
-            empty.addView(GlassButton(ctx, R.drawable.gd_play, a.label) { MediaHub.playFrom(a) },
+            empty.addView(GlassButton(ctx, R.drawable.gd_play, a.label) { MediaHub.playFrom(a); shell.openSideApp(a.pkg) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(Space.S) })
     }
 

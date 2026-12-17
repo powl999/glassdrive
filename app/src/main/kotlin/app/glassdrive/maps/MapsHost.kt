@@ -337,6 +337,17 @@ object MapsHost {
 
     fun navigate(ctx: Context, dest: String) = launch(ctx, MAPS, dest)
 
+    /**
+     * [pkg] leaves the car screen: its display goes away, so Android hands the app back to the phone
+     * screen. Without this an app opened in the car could not be opened on the phone any more
+     * (tested 17.12.: the launcher only brought it to front on the hidden car display).
+     */
+    fun releaseApp(pkg: String) {
+        watchdogs.remove(pkg)?.let(main::removeCallbacks)
+        started.remove(pkg); detached.remove(pkg); recoveryAttempts.remove(pkg)
+        displays.remove(pkg)?.let { d -> log("app display released: $pkg"); runCatching { d.release() } }
+    }
+
     fun release() {
         watchdogs.values.forEach(main::removeCallbacks); watchdogs.clear(); lastRecovery.clear(); lastLaunch.clear()
         displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear()

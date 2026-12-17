@@ -27,6 +27,7 @@ import app.glassdrive.ui.Label
 import app.glassdrive.ui.Theme
 import app.glassdrive.ui.dp
 import app.glassdrive.ui.roundButton
+import app.glassdrive.ui.emptyState
 import java.util.Calendar
 
 /** One screen of the car UI. */
@@ -106,7 +107,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         // no banner on the messages page itself: the list shows the new message right away
         unobserve += NotifyHub.onBanner { m -> if (current != PAGE_MESSAGES) banner.show(m) }
         unobserve += Assist.observe { p -> updateAssistPill(p) }
-        unobserve += settings.observe { k -> if (k == app.glassdrive.Settings.K_MEDIA_SIDE) { arrangeRow(); layoutSide() } }
+        unobserve += settings.observe { k ->
+            if (k in app.glassdrive.Settings.LAYOUT_KEYS) { appFull = settings.appLayout == "full"; arrangeRow(); layoutSide() }
+        }
         setUnread(NotifyHub.unread)
         tickClock()
         updateCover(); updateRailMusic()
@@ -182,12 +185,15 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             PAGE_MESSAGES -> MessagesPage(this)
             PAGE_SETTINGS -> CarSettingsPage(this)
             PAGE_APPS -> HomePage(this)
-            else -> DashboardPage(this)
+            else -> if (id.startsWith(APP_PREFIX)) AppPage(this, id.removePrefix(APP_PREFIX)) else DashboardPage(this)
         }
     }
 
+    /** Opens a phone app on the car screen (next to the map, or full width - setting). */
+    fun openApp(pkg: String) = show(APP_PREFIX + pkg)
+
     fun show(page: String, animate: Boolean = true) {
-        val id = if (page == PAGE_MAPS) PAGE_HOME else page
+        val id = if (page == PAGE_MAPS || page == APP_PREFIX + app.glassdrive.maps.MapsHost.MAPS) PAGE_HOME else page
         if (id == current) { if (id != PAGE_HOME) page(id).back(); return }
         val old = pages[current]
         val p = page(id)
@@ -245,12 +251,94 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     /** True when the radio is wide enough for the big card plus the side column. */
     val split: Boolean get() = sideWidthPx() > 0
 
-    private fun sideWidthPx(): Int {
+    private fun sideWidthPx(half: Boolean = false): Int {
         if (width == 0) return 0
         val d = resources.displayMetrics.density
         val contentDp = width / d - RAIL_DP
         if (contentDp < SPLIT_MIN_DP) return 0
-        return ((contentDp * SIDE_FRACTION).coerceIn(SIDE_MIN_DP.toFloat(), SIDE_MAX_DP.toFloat()) * d).toInt()
+        // a phone app beside the map gets half the width: both must stay usable (Paul 17.12.)
+        if (half) return (contentDp * 0.5f * d).toInt()
+        val f = when (settings.sideSize) { "s" -> 0.30f; "l" -> 0.44f; else -> SIDE_FRACTION }
+        return ((contentDp * f).coerceIn(SIDE_MIN_DP.toFloat(), SIDE_MAX_DP.toFloat() * if (settings.sideSize == "l") 1.25f else 1f) * d).toInt()
+    }
+
+    /** Phone apps full width instead of beside the map (setting, toggled on the app page). */
+    private var appFull = settings.appLayout == "full"
+
+    /** Split screen from the music card: this app runs beside the big map on the start page. */
+    private var sideApp: String? = null
+
+    fun toggleAppFull() { appFull = !appFull; layoutSide() }
+
+    /** Music card tap: the playing app next to the map (AA split), or GlassDrive's music page. */
+    fun openMusicApp() {
+        val pkg = MediaHub.now?.pkg
+        val launchable = pkg != null && context.packageManager.getLaunchIntentForPackage(pkg) != null
+        if (settings.musicTap == "split" && split && launchable) {
+            sideApp = pkg
+            if (current != PAGE_HOME) show(PAGE_HOME) else layoutSide()
+        } else show(PAGE_MUSIC)
+    }
+
+    /** [pkg] next to the big map on the start page (split screen). */
+    fun openSideApp(pkg: String) {
+        if (!split || context.packageManager.getLaunchIntentForPackage(pkg) == null) { openApp(pkg); return }
+        sideApp = pkg
+        if (current != PAGE_HOME) show(PAGE_HOME) else layoutSide()
+    }
+
+    fun closeSideApp() { val p = sideApp; sideApp = null; layoutSide(); if (p != null) closeApp(p) }
+
+    /** [pkg] leaves the car screen for good: its display is released and the app belongs to the phone again. */
+    fun closeApp(pkg: String) {
+        appViews.remove(pkg)?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        pages.remove(APP_PREFIX + pkg)?.let { p -> p.hidden(); content.removeView(p.view) }
+        app.glassdrive.maps.MapsHost.releaseApp(pkg)
+    }
+
+    /** One live view per phone app (one display each), moved between page and side card like the map. */
+    private val appViews = HashMap<String, View>()
+
+    fun appInto(pkg: String, slot: FrameLayout) {
+        val v = appViews[pkg]
+        if (v != null && v.parent === slot) return
+        slot.removeAllViews()
+        val view = v ?: if (!app.glassdrive.maps.MapsHost.permitted) MapsPage.mapOrHint(context) { appInto(pkg, slot) }
+            else app.glassdrive.maps.MapsView(context, { app.glassdrive.util.L.i("apps", it) }, pkg) {
+                emptyState(context, R.drawable.gd_error, "App startet nicht", "Die App ließ sich auf dem Auto-Bildschirm nicht öffnen.")
+            }.also { appViews[pkg] = it }
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        slot.addView(view, LayoutParams(-1, -1))
+    }
+
+    /** Slim head above a phone app: icon + name, one action ([icon]) and close. */
+    fun appHead(pkg: String, icon: Int, onAction: () -> Unit, onClose: () -> Unit): View {
+        val pm = context.packageManager
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(Space.M), 0, context.dp(Space.XS), 0)
+        }
+        runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let { d ->
+            head.addView(android.widget.ImageView(context).apply { setImageDrawable(d) },
+                LinearLayout.LayoutParams(context.dp(Tokens.IconSize.M), context.dp(Tokens.IconSize.M)).apply { rightMargin = context.dp(Space.S) })
+        }
+        val name = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        head.addView(Label(context, Tokens.Type.LABEL).apply { text = name; maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(roundButton(context, icon, Tokens.Touch.MIN, GlassButton.Style.QUIET, onAction))
+        head.addView(roundButton(context, R.drawable.gd_close, Tokens.Touch.MIN, GlassButton.Style.QUIET, onClose))
+        return head
+    }
+
+    /** Glass card with [pkg]'s app beside the map: small head with name, "big" and close. */
+    private fun sideAppCard(pkg: String): View {
+        val panel = GlassPanel(context, Tokens.Radius.XL)
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(appHead(pkg, R.drawable.gd_mirror, { sideApp = null; openApp(pkg) }, { closeSideApp() }), LinearLayout.LayoutParams(-1, -2))
+        val slot = FrameLayout(context).apply { clipToOutline = true }
+        col.addView(slot, LinearLayout.LayoutParams(-1, 0, 1f))
+        panel.addView(col, LayoutParams(-1, -1))
+        appInto(pkg, slot)
+        return panel
     }
 
     private val sideLeft get() = settings.mediaSide == "left"
@@ -273,12 +361,14 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
      * (big map) gets the media card, music and messages get the map. Grid and settings stay full width.
      */
     private fun layoutSide() {
-        val card = when (current) {
-            PAGE_HOME -> CARD_MEDIA
-            PAGE_MUSIC -> CARD_MAP   // messages already show list + detail: full width reads better
-            else -> null
+        // Paul 17.12.: every other page only pushes the map to the side (like AA); a phone app may
+        // take the full width (setting / button on the app page)
+        val card = when {
+            current == PAGE_HOME -> if (sideApp != null) CARD_APP else CARD_MEDIA
+            current.startsWith(APP_PREFIX) && appFull -> null
+            else -> CARD_MAP
         }
-        val w = sideWidthPx()
+        val w = sideWidthPx(half = card == CARD_APP)
         setCarded(w > 0 && current != PAGE_HOME && card != null)
         side.removeAllViews()
         if (w == 0 || card == null) {
@@ -289,6 +379,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         (side.layoutParams as LinearLayout.LayoutParams).width = w + context.dp(Space.M)
         side.visibility = VISIBLE
         if (card == CARD_MAP) side.addView(mapCard(), LayoutParams(-1, -1))
+        else if (card == CARD_APP) side.addView(sideAppCard(sideApp!!), LayoutParams(-1, -1))
         else {
             if (current != PAGE_HOME) releaseMap()
             (mediaCard.parent as? android.view.ViewGroup)?.removeView(mediaCard)
@@ -417,7 +508,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
         /** The app grid (was the start page before the AA-like split screen). */
         const val PAGE_APPS = "apps"
-        private const val CARD_MAP = "map"; private const val CARD_MEDIA = "media"
+        private const val CARD_MAP = "map"; private const val CARD_MEDIA = "media"; private const val CARD_APP = "app"
+        const val APP_PREFIX = "app:"
         /** Content width (without rail) from which the side column is shown; below: one card, like AA. */
         const val SPLIT_MIN_DP = 640
         const val SIDE_FRACTION = 0.36f; const val SIDE_MIN_DP = 260; const val SIDE_MAX_DP = 420

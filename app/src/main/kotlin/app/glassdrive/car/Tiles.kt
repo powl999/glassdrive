@@ -30,9 +30,10 @@ object GridEntries {
             GridEntry("module:assistant", "Assistent", AppIcon.Source.Own(R.drawable.gd_mic)) { CarActions.assistant(ctx) },
             GridEntry("module:settings", "Einstellungen", AppIcon.Source.Own(R.drawable.gd_settings)) { shell.show(CarShell.PAGE_SETTINGS) },
         )
-        val apps = MediaApps.list(ctx).map { a ->
+        // Paul 17.12.: the real apps (Spotify, Melo, WhatsApp, ...) on the car screen, not only music
+        val apps = PhoneApps.list(ctx).map { a ->
             GridEntry("app:${a.pkg}", a.label, a.icon?.let { AppIcon.Source.App(it) } ?: AppIcon.Source.Letter(a.label)) {
-                app.glassdrive.media.MediaHub.playFrom(a); shell.show(CarShell.PAGE_MUSIC)
+                shell.openApp(a.pkg)
             }
         }
         val byId = (modules + apps).associateBy { it.id }

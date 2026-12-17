@@ -1,5 +1,6 @@
 package app.glassdrive.link
 
+import app.glassdrive.maps.MapsHost
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -130,6 +131,7 @@ class StreamService : Service(), PhoneSession.Listener {
 
     /** Try USB first, then LAN and P2P in parallel; return the first that connects. */
     private fun openConnBoth(): Conn {
+        p2pLost = false
         // USB is fastest if available
         val acc = AccessoryConn.find(this)
         if (acc != null) {
@@ -170,6 +172,7 @@ class StreamService : Service(), PhoneSession.Listener {
                     val conn = link.connect(app.settings.pairCode)
                     Status.p2pJoinMs = link.lastJoinMs
                     results.add(Pair(conn, null))
+                    if (p2pLost) { L.i("p2p", "joined after another transport won: leaving"); link.close(); if (p2p === link) p2p = null }
                 } catch (e: Exception) {
                     results.add(Pair(null, e))
                 }
@@ -220,9 +223,21 @@ class StreamService : Service(), PhoneSession.Listener {
         val errors = synchronized(results) {
             decided.set(true)
             results.forEach { (c, _) -> if (c != null && c !== winner) c.close() }
+            p2pLost = winner != null && winner.kind != "Wi-Fi Direct"
             results.mapNotNull { it.second }.joinToString()
         }
+        leaveP2pIfLost()
         return winner ?: throw IOException("no transport connected: $errors")
+    }
+
+    /** Another transport won: staying in the Wi-Fi Direct group would make the phone's Wi-Fi chip hop
+     *  between two channels (home WLAN 5500 MHz, group 2442 MHz) - measured 17.12.: ping 91 ms, touch 180 ms. */
+    @Volatile private var p2pLost = false
+
+    private fun leaveP2pIfLost() {
+        if (!p2pLost) return
+        p2p?.let { L.i("p2p", "other transport won: leaving the group"); it.close() }
+        p2p = null
     }
 
     private fun phoneInfo() = mapOf(
@@ -286,7 +301,7 @@ class StreamService : Service(), PhoneSession.Listener {
         radioLock.release()
         Status.set(Status.State.WAITING, reason)
         updateNotification(getString(R.string.status_waiting))
-        main.post { screen?.release(); screen = null }
+        main.post { screen?.release(); screen = null; MapsHost.release() }   // phone apps go back to the phone
     }
 
     private val ticker = object : Runnable {

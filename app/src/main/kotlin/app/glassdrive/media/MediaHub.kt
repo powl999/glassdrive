@@ -28,6 +28,9 @@ import kotlin.concurrent.thread
  * Main thread only.
  */
 object MediaHub {
+    /** Sessions that only remote-control another device; never the music on the phone. */
+    private val REMOTE_PLAYERS = setOf("org.kde.kdeconnect_tp", "org.kde.kdeconnect")
+
     data class Track(val title: String, val artist: String, val album: String, val durationMs: Long, val art: Bitmap?, val artKey: String)
     data class QueueEntry(val id: Long, val title: String, val subtitle: String)
 
@@ -93,7 +96,10 @@ object MediaHub {
         browser?.disconnect(); browser = null
     }
 
-    private fun update(list: List<MediaController>) {
+    private fun update(raw: List<MediaController>) {
+        // remote controls of other devices (KDE Connect mirrors the PC player) are not phone music:
+        // Paul 17.12. "aus KDE Connect ist Quatsch"
+        val list = raw.filter { it.packageName !in REMOTE_PLAYERS }
         all = list
         val cur = controller?.packageName
         val last = ctx?.let { GdApp.of(it).settings.lastMediaPackage } ?: ""

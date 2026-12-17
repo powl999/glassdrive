@@ -47,7 +47,13 @@ class CarSettingsPage(private val shell: CarShell) : CarPage {
             c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Glas-Effekte" }, lp(Space.XS))
             c.addView(h(Segmented(ctx, listOf("auto" to "Auto", "off" to "Aus", "reduced" to "Reduziert", "full" to "Voll"), settings.effects) { settings.effects = it; Theme.refresh(ctx) }), lp(Space.M))
             c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Musik-Karte" }, lp(Space.XS))
-            c.addView(h(Segmented(ctx, listOf("left" to "Links", "right" to "Rechts"), settings.mediaSide) { settings.mediaSide = it }))
+            c.addView(h(Segmented(ctx, listOf("left" to "Links", "right" to "Rechts"), settings.mediaSide) { settings.mediaSide = it }), lp(Space.M))
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Breite der Seitenspalte" }, lp(Space.XS))
+            c.addView(h(Segmented(ctx, listOf("s" to "Schmal", "m" to "Normal", "l" to "Breit"), settings.sideSize) { settings.sideSize = it }), lp(Space.M))
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Apps öffnen" }, lp(Space.XS))
+            c.addView(h(Segmented(ctx, listOf("split" to "Neben der Karte", "full" to "Vollbild"), settings.appLayout) { settings.appLayout = it }), lp(Space.M))
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Tippen auf die Musik-Karte" }, lp(Space.XS))
+            c.addView(h(Segmented(ctx, listOf("split" to "App neben Karte", "page" to "Musik-Seite"), settings.musicTap) { settings.musicTap = it }))
         }, lp(Space.M))
 
         left.addView(panel("Nachrichten") { c ->

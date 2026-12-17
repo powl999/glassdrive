@@ -57,6 +57,21 @@ class Settings(ctx: Context) {
         get() = p.getString(K_MEDIA_SIDE, "right") ?: "right"
         set(v) = p.edit().putString(K_MEDIA_SIDE, v).apply()
 
+    /** Side column width: s | m | l (Paul 17.12.: more to customise). */
+    var sideSize: String
+        get() = p.getString(K_SIDE_SIZE, "m") ?: "m"
+        set(v) = p.edit().putString(K_SIDE_SIZE, v).apply()
+
+    /** Phone apps on the car screen: next to the map (split) or full width (full). */
+    var appLayout: String
+        get() = p.getString(K_APP_LAYOUT, "split") ?: "split"
+        set(v) = p.edit().putString(K_APP_LAYOUT, v).apply()
+
+    /** Tap on the music card: open the music app next to the map (split) or GlassDrive's music page (page). */
+    var musicTap: String
+        get() = p.getString(K_MUSIC_TAP, "split") ?: "split"
+        set(v) = p.edit().putString(K_MUSIC_TAP, v).apply()
+
     /** Per-app notification content: none | sender | full; falls back to [notifyDefault]. */
     fun notifyLevel(pkg: String): String = p.getString("notify.$pkg", null) ?: notifyDefault
     fun setNotifyLevel(pkg: String, level: String) = p.edit().putString("notify.$pkg", level).apply()
@@ -95,6 +110,8 @@ class Settings(ctx: Context) {
         const val K_THEME = "theme"; const val K_TEXT_DRIVING = "textWhileDriving"; const val K_FAVS = "favorites"
         const val K_HIDDEN = "hidden"; const val K_LAST_MEDIA = "lastMedia"; const val K_COMPANION = "companionMac"
         const val K_NOTIFY_DEFAULT = "notifyDefault"; const val K_MEDIA_SIDE = "mediaSide"
+        const val K_SIDE_SIZE = "sideSize"; const val K_APP_LAYOUT = "appLayout"; const val K_MUSIC_TAP = "musicTap"
+        val LAYOUT_KEYS = setOf(K_MEDIA_SIDE, K_SIDE_SIZE, K_APP_LAYOUT)
         const val DEFAULT_FAVS = "module:music,module:messages,module:assistant,module:settings"
     }
 }
