@@ -218,3 +218,31 @@ mDNS-Listener registriert + sauber gestoppt (logcat `Registering/Unregistering l
 _glassdrive._tcp.local`, `nsd: no radio within … ms`); die echte Finding braucht einen Radio im
 echten Netzwerk — der K30 „Radio" ist ein adb-Loopback, der nichts announcet → **Paul testet die
 Discovery im Auto/Heim.** Version 2.1.0 → **2.2.0** (code 220); GitHub-Release mit Phone-APK.
+
+### 17.12.2026 – Dongle-Modus gebaut (2.10.0, Issue #34)
+
+Pauls Endbild „Handy → Dongle → Radio, GlassDrive ersetzt Android Auto" ist im Code
+fertig: `protocol/` (AAP aus v1, 1:1, Tests grün), `car/CarDisplay` (VirtualDisplay →
+H.264 → AAP-Video mit Ack-Fenster-Disziplin), `audio/CarAudio` (Playback-Capture in den
+AAP-Media-Sink, Shizuku-Projection ohne Dialog), `link/DongleService`
+(RFCOMM-Bootstrap mit Google-Order, WLAN-Join, TCP, AAP-Handshake, Keepalive,
+DHU-Benchpfad) + Schalter „Über Dongle verbinden" (Settings.dongleMode, eigenes Panel
+in MainActivity). `StreamService.start()` leitet bei dongleMode um; der Boot startet
+den Dongle-Modus von selbst. Der Gearhead-Guard schaltet Google AA per Shizuku aus/ane.
+
+Grüne Bar ab jetzt: `:core:test :protocol:test :app:testDebugUnitTest :app:assembleDebug`
+(neu: App-Unit-Tests für den Reconnect-Schedule und die PCM-Dämpfung, ohne Robolectric).
+Commits: 1922a61 (Modul), a8f4125 (Display/Audio), 939567f (Service/UI/Wiring).
+
+**Paul muss am Dongle prüfen** (vom PC aus nicht verifizierbar):
+1. Schalter an → Google AA aus (Shizuku) → Notification „Verbinde mit dem Dongle …".
+2. RFCOMM findet den Dongle („AutoKit-7548" / UUID 4de17a00-…), WLAN-Join ohne Dialog,
+   AAP-Handshake bis STREAMING, Bild + Touch am Radio (ESSGOO).
+3. Ton: Melo/Spotify am Handy → Ton am Radio, Handy stumm, Lautstärke danach zurück.
+4. Abbruch/Reconnect: Dongle weg → „Wartet auf das Radio", Backoff bis 30 s, Verbindung
+   kommt zurück, sobald der Dongle da ist.
+5. Ohne Shizuku: die Notification sagt „Google Android Auto läuft noch …" (manuell aus machen).
+
+Bewusst offen: MediaHub-Autoplay wie v1, Mikro/Assistent über den Dongle, RateControl für
+AAP-Video. PC-Bench ohne Dongle im Auto: `adb forward tcp:5277 tcp:5277` +
+`desktop-head-unit --adb=5277`.

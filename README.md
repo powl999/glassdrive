@@ -1,55 +1,48 @@
 # GlassDrive
 
-Own Android Auto phone app with a liquid-glass car UI. Private use.
+Pauls eigener Android-Auto-Ersatz: eine Phone-App mit Liquid-Glass-Car-UI. Private Nutzung.
 
-The phone speaks wireless Android Auto (AAP) to the car's Carlinkit dongle. Instead of Google's
-projection, the dongle shows GlassDrive's own car screen, which is rendered on the phone and
-streamed as H.264. Touch comes back from the car.
+Zwei Wege ins Auto, beide gebaut:
 
-## Status (2026-12-06)
+- **Standard:** Das Handy rendert das Liquid-Glass-Car-Bild und streamt es als H.264 über
+  GdWire (Wi-Fi Direct, USB oder LAN) an die Radio-App **NeoKit**. Branch `v2-direkt` ist
+  die aktuelle App; der Stand steht in `docs/fortschritt.md`.
+- **Dongle-Modus** (seit 2.10.0, Issue #34): Das Handy spricht kabelloses Android Auto (AAP)
+  mit dem Carlinkit-Dongle im Auto — Handy → Dongle → Radio — und ersetzt Googles Projection.
+  Der Dongle zeigt den eigenen GlassDrive-Car-Bildschirm; Touch kommt aus dem Auto zurück.
+  Schalter: „Über Dongle verbinden" (Google Android Auto muss dann aus sein; die App schaltet
+  es per Shizuku aus, falls verfügbar).
 
-| Milestone | State | Doc |
-|---|---|---|
-| M0 wireless bootstrap + AAP handshake (TLS, service discovery) | works with the real dongle | `docs/m0-result.md` |
-| M1 car screen video + touch | works with the real dongle | `docs/m1-video.md` |
-| M2 car UI: home grid, split layout, messages, notification centre, 8 s banner, voice, now playing | works (preview + dongle) | `docs/m1-video.md` (M2 section) |
-| M3 speed cameras (OSM, Germany offline) | works (simulated drive) | `docs/m3-blitzer.md` |
-| M5 Melo hosted via the Car App Library | works with a Melo test build; needs Melo branch `glassdrive-host` merged | `docs/m5-melo-host.md` |
-| M6 phone apps (Maps, Melo, Spotify) on virtual displays | works via Shizuku; the apps keep running with the phone screen off. **Open:** their pane stays black while the phone is locked | `docs/FINDINGS.md` |
+## Installieren
 
-Needs Shizuku, running and granted to GlassDrive, for the virtual displays, the
-silent Wi-Fi join and audio capture.
-
-Not done yet: car audio in the car (audio capture runs on the phone, but
-playback in the car was still silent or buggy in tests), the HU microphone, and
-apps on the car screen while the phone is locked (see M6 above).
+GitHub-Releases mit signierter APK (gleicher Key für Debug und Release, Updates installieren
+einander): https://github.com/powl999/glassdrive/releases. Der Signing-Key liegt in `.signing/`
+(git-ignored) — Sicherung machen.
 
 ## Layout
 
-- `protocol/`: pure Kotlin AAP and wireless bootstrap, with unit tests (`./gradlew :protocol:test`).
-- `app/`: the Android app.
-  - `link/`: car connection service.
-  - `car/`: car UI.
-  - `notify/`: notifications and media.
-  - `blitzer/`: speed cameras.
-  - `apps/`: Car App Library host.
-  - `maps/`: Maps probe.
-- `scripts/`: bench and phone tooling (see below).
-- `docs/`: one document per milestone.
-- `.scratch/`: git-ignored scratch space.
+- `protocol/`: reines Kotlin für AAP und Wireless-Bootstrap, mit Unit-Tests
+  (`./gradlew :protocol:test`) — seit 2.10.0 wieder in `v2-direkt`, für den Dongle-Modus.
+- `core/`: reines Kotlin für das Wire-Protokoll (`GdWire.kt` — dieselbe Datei in beiden
+  Repos, Sync mit `scripts/sync-wire.sh`), Design-Tokens und Link-Mathematik, am PC testbar.
+- `app/`: die Android-App — `link/` (StreamService für den NeoKit-Link, DongleService für
+  den Dongle/AAP-Weg, Transporte), `screen/` (VirtualDisplay + H.264-Encoder), `car/` (Car-UI,
+  CarDisplay für den Dongle-Weg), `audio/` (Musik-Aufnahme für beide Wege), `ui/` (Glass-Widgets),
+  `media/`, `notify/`, `phone/` (Setup-Seite), `maps/`, `debug/`, `util/`.
 
-## Use it
+## Testen ohne Auto
 
-    scripts/phone-setup.sh     # install, grant, notification access, disable Google Android Auto
-    scripts/phone-restore.sh   # undo: enable Google Android Auto, uninstall GlassDrive
+- Das Test-Tablet K30 spielt „Radio" per adb-Loopback: `scripts/loopback-k30.sh`;
+  PC-Prüfstand: `scripts/gd_pc.py`.
+- Offscreen-Car-UI-Shots im Radio-Profil: `scripts/shot.sh`; Debug-Broadcasts
+  (`DebugReceiver`) und Messungen (`scripts/measure-phone.sh`, `scripts/enc-probe.sh`) in der AGENTS.md.
+- Der Dongle-Weg ohne Dongle: die Desktop Head Unit von Android Auto als Auto —
+  `adb forward tcp:5277 tcp:5277` und dann `desktop-head-unit --adb=5277` (der
+  DongleService lauscht auf diesem Port; siehe `docs/v1/test-bench.md`).
 
-## Test without a car
+## Geschichte
 
-- `scripts/carlink_host.py`: the PC plays the head unit with the car's dongle on USB
-  (`docs/test-bench.md`).
-- `scripts/preview-shot.sh`: the car screen preview on the phone, with test extras for screens,
-  fake messages, voice commands, GPS fixes and taps.
-- `scripts/deploy.sh` builds and installs; `scripts/adb.sh` is an adb wrapper that retries when
-  adb hangs.
-
-The release signing key lives in `.signing/` (git-ignored). Keep a backup.
+Der Branch `main` ist der v1-AAP-Prototyp (M0–M7, Docs unter `docs/v1/`): Er bewies
+Wireless-Bootstrap, Bild, Touch und die Car-UI mit dem echten Carlinkit-Dongle. Sein
+`protocol/`-Modul, der Car-Display- und der Audio-Weg wurden für den Dongle-Modus nach
+v2 portiert (2.10.0).

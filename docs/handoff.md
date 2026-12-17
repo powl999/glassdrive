@@ -146,3 +146,10 @@ anpacken. Anhalten nur bei Hardware-Gefahr, Aktionen außerhalb der Projektordne
   VirtualDevice-Weg scheiterte mit „Could not obtain display info“ (Client-Abfrage mit unserer uid sieht shell-eigene Anzeige nicht). Fix in 521add6: `DisplayManagerGlobal.mDm` während der Erzeugung gegen Shell-Binder tauschen. Log-Zeile prüfen: `virtual device display N (stays on while locked)`.
   Verworfen: OWN_DISPLAY_GROUP+ALWAYS_UNLOCKED (startet OFF; `input -d N keyevent WAKEUP` weckt auch den Handy-Bildschirm).
 - **Achtung:** Auf Pauls Handy ist noch ein Zwischenstand mit Weck-Schleife installiert (Handy-Bildschirm geht ggf. alle ~20 s an) → als Erstes 2.5.0 installieren.
+
+## 17.12.2026 – Nachtrag: Dongle-Modus in v2
+Das Portier-Vetop („AAP nicht nach v2 porten ohne Pauls ausdrückliche Entscheidung") ist
+gelöst: Paul wollte den Dongle-Weg ausdrücklich (Handy→Dongle→Radio, ersetzt Android
+Auto), umgesetzt in 2.10.0 (Commits 1922a61/a8f4125/939567f, Issue #34, siehe
+`docs/entscheidungen.md`). Der GdWire-Weg (StreamService) bleibt der Standard; bei
+`dongleMode` leitet `StreamService.start()` auf `DongleService` um.

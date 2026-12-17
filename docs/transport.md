@@ -65,6 +65,7 @@ GlassDrive eine **direkte** Verbindung zwischen Handy und Radio.
 | **(3) USB-Kabel (AOA) mit eigener Kennung** | Am stabilsten, kleinste Latenz, lädt das Handy. Eigene Kennung „NeoKit / GlassDrive Radio“: Android Auto reagiert nur auf „Android / Android Auto“ und startet daher nicht. Braucht einen freien USB-Port am Radio (der Dongle belegt einen). | Beide Seiten gebaut (Radio: `GdUsb`, Handy: `AccessoryConn` + Zubehör-Filter). **Ungetestet** (kein Handy). |
 | (1) Radio als WLAN-Hotspot | Gleiche Funkstrecke wie Wi-Fi Direct, aber das Handy muss sich mit seinem einzigen normalen WLAN verbinden: dann geht kein anderes WLAN (und kein kabelloses Android Auto über den Dongle). Hotspot am Radio braucht oft Systemrechte. | Nicht gebaut; Wi-Fi Direct ist in allem gleich gut oder besser. LAN-Modus (feste IP) bleibt als Notweg. |
 | (4) Bluetooth | Zu langsam für Bild. Nur zum Aufwecken: Das Handy erkennt per CompanionDeviceManager, dass das Radio (bzw. das Auto-Bluetooth) da ist, und startet GlassDrive. | Dienst gebaut (`RadioPresenceService`), Kopplungsdialog folgt in 12c. |
+| **(5) Carlinkit-Dongle (kabelloses Android Auto)** | Der Dongle am Radio macht das Handy-WLAN zum Auto-Netz: GlassDrive spricht dort direkt AAP (RFCOMM-Bootstrap → WLAN-Join → TLS → Dienste) und **ersetzt** Android Auto. Belegt das normale WLAN des Handys — Wi-Fi Direct/LAN sind dabei aus. Google AA muss aus sein (derselbe RFCOMM-Dienst). | Handy-Seite gebaut in 2.10.0 (`DongleService`, Schalter „Über Dongle verbinden"); **Paul prüft am echten Dongle** (Pre-Release). |
 | Heim-WLAN / Handy-Hotspot | Nur zum Testen. Handy-Hotspot will Paul nicht. | LAN-Modus vorhanden. |
 
 ## Entscheidung
@@ -74,9 +75,12 @@ nicht nötig: Die Kette ist schnell genug, nur das Netz muss direkt sein.
 
 - **Standard: Wi-Fi Direct** (Radio = Gruppenleiter). Kein Kabel, kein Router, Heim-WLAN
   und Dongle-WLAN des Handys bleiben frei.
-- **Bevorzugt, wenn ein Kabel steckt: USB (AOA).** Im Modus „Automatisch“ gilt
+- **Bevorzugt, wenn ein Kabel steckt: USB (AOA).** Im Modus „Automatisch" gilt
   USB > Wi-Fi Direct > LAN.
 - Bluetooth nur zum Aufwecken.
+- **Dongle-Modus (Pauls Endziel im Auto):** Schalter „Über Dongle verbinden" — dann läuft
+  GlassDrive über den Carlinkit-Dongle statt über Wi-Fi Direct, und Google Android Auto
+  ist aus (Guard per Shizuku). Details: `docs/entscheidungen.md` 17.12.2026 + Issue #34.
 
 ## GlassDrive und kabelloses Android Auto gleichzeitig?
 
