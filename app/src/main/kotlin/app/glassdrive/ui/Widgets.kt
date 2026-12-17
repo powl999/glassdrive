@@ -111,10 +111,20 @@ class GlassButton(
     fun setIcon(res: Int) {
         val wasApp = appIcon; appIcon = false
         iconView?.setImageResource(res)
-        if (wasApp) iconView?.tint(if (glass.selected) Label.Role.ACCENT else Label.Role.PRIMARY)
+        if (wasApp) iconView?.let { v ->
+            v.tint(if (glass.selected) Label.Role.ACCENT else Label.Role.PRIMARY)
+            v.layoutParams = v.layoutParams?.apply { val px = context.dp(Tokens.IconSize.M); width = px; height = px }
+        }
     }
     /** Shows another app's own icon (untinted), e.g. the playing music app in the rail. */
-    fun setAppIcon(d: android.graphics.drawable.Drawable) { appIcon = true; iconView?.imageTintList = null; iconView?.setImageDrawable(d) }
+    fun setAppIcon(d: android.graphics.drawable.Drawable) {
+        appIcon = true
+        iconView?.let { v ->
+            v.imageTintList = null; v.setImageDrawable(d)
+            // app icons are pictures, not line icons: show them big like AA does
+            v.layoutParams = v.layoutParams?.apply { val px = context.dp(Tokens.IconSize.XL); width = px; height = px }
+        }
+    }
     private var appIcon = false
     var selectedState: Boolean
         get() = glass.selected

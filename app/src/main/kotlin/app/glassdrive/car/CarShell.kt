@@ -144,12 +144,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         // the app grid ("launcher"), at the bottom like in Android Auto
         val apps = roundButton(c, R.drawable.gd_grid, Tokens.Touch.MIN, GlassButton.Style.QUIET) { show(PAGE_APPS) }
         railButtons[PAGE_APPS] = apps
-        col.addView(apps, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)))
-        val panel = GlassPanel(c, Tokens.Radius.XL, GlassDrawable.Tone.NORMAL)
-        panel.addView(col)
-        val wrap = FrameLayout(c).apply { setPadding(c.dp(Space.XS), c.dp(Space.XS), 0, c.dp(Space.XS)); clipToPadding = false }
-        wrap.addView(panel, LayoutParams(-1, -1))
-        return wrap
+        col.addView(apps, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)).apply { bottomMargin = c.dp(Space.XS) })
+        // back to the radio's own launcher (NeoKit: speed, apps, sound) - AA's "exit" button
+        col.addView(roundButton(c, R.drawable.gd_radio, Tokens.Touch.MIN, GlassButton.Style.QUIET) {
+            app.glassdrive.link.Status.session?.sendControl("t" to "radioHome")
+        }, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)))
+        // like Android Auto: the rail sits on the background, no card around it; the map button wears
+        // the real Google Maps icon
+        runCatching { context.packageManager.getApplicationIcon(app.glassdrive.maps.MapsHost.MAPS) }.getOrNull()
+            ?.let { railButtons[PAGE_HOME]?.setAppIcon(it) }
+        return col
     }
 
     private fun tickClock() {

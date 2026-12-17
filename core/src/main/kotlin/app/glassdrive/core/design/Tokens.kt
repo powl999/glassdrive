@@ -83,16 +83,20 @@ object Tokens {
         val shadow: Int, val scrim: Int, val divider: Int,
     )
 
+    /**
+     * Dark = the car look, close to Android Auto (Paul 17.12.: "fast gleich, nur schöner"): an almost
+     * black calm background, dark grey cards with a faint glass rim, Google-blue accent.
+     */
     val DARK = Palette(
         name = "dark",
-        bgTop = 0xFF0A0F1E.toInt(), bgBottom = 0xFF121B31.toInt(),
-        blobs = listOf(0xFF3D63E0.toInt(), 0xFF7454D6.toInt(), 0xFF1E9C98.toInt()),
-        surfaceSolid = 0xFF1A2236.toInt(),
-        glassFill = 0x17FFFFFF, glassFillStrong = 0x24FFFFFF, glassPressed = 0x36FFFFFF,
-        rimTop = 0x5CFFFFFF, rimBottom = 0x14FFFFFF, sheen = 0x22FFFFFF,
-        textPrimary = 0xFFF3F6FB.toInt(), textSecondary = 0xB3F3F6FB.toInt(), textTertiary = 0x7AF3F6FB, textOnAccent = 0xFFFFFFFF.toInt(),
-        accent = 0xFF4A78EC.toInt(), accentSoft = 0x4D4A78EC, positive = 0xFF46D28F.toInt(), warning = 0xFFFFB547.toInt(), danger = 0xFFFF6B6B.toInt(),
-        shadow = 0x73000000, scrim = 0x99050812.toInt(), divider = 0x1FFFFFFF,
+        bgTop = 0xFF111215.toInt(), bgBottom = 0xFF0B0C0E.toInt(),
+        blobs = listOf(0xFF1B2333.toInt(), 0xFF1C1A26.toInt(), 0xFF14201F.toInt()),
+        surfaceSolid = 0xFF202125.toInt(),
+        glassFill = 0x1CFFFFFF, glassFillStrong = 0x29FFFFFF, glassPressed = 0x3DFFFFFF,
+        rimTop = 0x2EFFFFFF, rimBottom = 0x0AFFFFFF, sheen = 0x12FFFFFF,
+        textPrimary = 0xFFE8EAED.toInt(), textSecondary = 0xB3E8EAED.toInt(), textTertiary = 0x80E8EAED.toInt(), textOnAccent = 0xFF0B1A33.toInt(),
+        accent = 0xFF8AB4F8.toInt(), accentSoft = 0x408AB4F8, positive = 0xFF81C995.toInt(), warning = 0xFFFDD663.toInt(), danger = 0xFFF28B82.toInt(),
+        shadow = 0x66000000, scrim = 0xB3000000.toInt(), divider = 0x1AFFFFFF,
     )
 
     val LIGHT = Palette(
