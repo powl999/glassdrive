@@ -409,7 +409,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     companion object {
-        const val RAIL_DP = 104
+        const val RAIL_DP = 84
         const val PAGE_HOME = "home"; const val PAGE_MUSIC = "music"; const val PAGE_MESSAGES = "messages"; const val PAGE_SETTINGS = "settings"; const val PAGE_MAPS = "maps"
         /** The app grid (was the start page before the AA-like split screen). */
         const val PAGE_APPS = "apps"

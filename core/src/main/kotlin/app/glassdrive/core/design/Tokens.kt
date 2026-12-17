@@ -11,30 +11,30 @@ object Tokens {
     const val VERSION = 1
 
     object Space {
-        const val XXS = 4; const val XS = 8; const val S = 12; const val M = 16
-        const val L = 24; const val XL = 32; const val XXL = 48
+        const val XXS = 4; const val XS = 6; const val S = 10; const val M = 12
+        const val L = 18; const val XL = 24; const val XXL = 36
         /** Outer margin of a car screen. */
-        const val SCREEN = 24
+        const val SCREEN = 16
         /** Gap between grid tiles. */
-        const val GRID = 16
+        const val GRID = 12
     }
 
     object Radius {
-        const val XS = 10; const val S = 14; const val M = 20; const val L = 28; const val XL = 36
+        const val XS = 8; const val S = 12; const val M = 16; const val L = 20; const val XL = 24
         const val PILL = 999
     }
 
     /** Minimum touch targets (car use). */
     object Touch {
         const val MIN = 56
-        const val MAIN = 72
-        const val HERO = 96
+        const val MAIN = 64
+        const val HERO = 80
     }
 
     object IconSize {
-        const val S = 22; const val M = 28; const val L = 36; const val XL = 48
+        const val S = 20; const val M = 24; const val L = 32; const val XL = 40
         /** App tiles in the grid. */
-        const val TILE = 64
+        const val TILE = 52
         /** Line width of the own icon set, in 24-unit icon space. */
         const val STROKE = 1.9f
     }
@@ -44,14 +44,14 @@ object Tokens {
     object Type {
         /** Inter (OFL), variable: weights 400..600, optical size 14..32. */
         const val FAMILY = "Inter"
-        val DISPLAY = TextStyle(52f, 600, 1.05f, -0.02f, tabular = true)   // clock, big numbers
-        val TITLE = TextStyle(30f, 600, 1.15f, -0.01f)
-        val HEADLINE = TextStyle(24f, 600, 1.2f)
-        val BODY = TextStyle(19f, 500, 1.3f)
-        val LABEL = TextStyle(17f, 500, 1.25f)
-        val CAPTION = TextStyle(15f, 500, 1.3f, 0.005f)
-        val MICRO = TextStyle(13f, 600, 1.2f, 0.02f)
-        val NUMERIC = TextStyle(17f, 500, 1.2f, tabular = true)          // times, progress
+        val DISPLAY = TextStyle(44f, 600, 1.05f, -0.02f, tabular = true)   // clock, big numbers
+        val TITLE = TextStyle(24f, 600, 1.15f, -0.01f)
+        val HEADLINE = TextStyle(20f, 600, 1.2f)
+        val BODY = TextStyle(16f, 500, 1.3f)
+        val LABEL = TextStyle(15f, 500, 1.25f)
+        val CAPTION = TextStyle(13f, 500, 1.3f, 0.005f)
+        val MICRO = TextStyle(11f, 600, 1.2f, 0.02f)
+        val NUMERIC = TextStyle(15f, 500, 1.2f, tabular = true)          // times, progress
     }
 
     data class Curve(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
