@@ -138,3 +138,11 @@ anpacken. Anhalten nur bei Hardware-Gefahr, Aktionen außerhalb der Projektordne
   Code `app/src/main/kotlin/app/neokit/glassdrive/`) · Melo-Fork `~/claude/melo`.
 - APKs: `app/build/outputs/apk/debug/app-debug.apk` (Debug) / `.../release/app-release.apk` (Release);
   beide mit dem gleichen Key (`.signing/glassdrive.keystore`, git-ignored) signiert.
+## Nachtrag 17.12.2026 (morgens): AA-Layout + Karte bei gesperrtem Handy
+
+- v2.3.0–2.5.0: AA-Aufbau (Karte groß + Medien-Karte, links/rechts einstellbar), App-Raster eigene Seite, Nachrichten volle Breite.
+- Shizuku-Provider fehlte (Karte ging nie) → behoben. Pauls Handy: Shizuku per adb gestartet, GlassDrive in `/data/user_de/0/com.android.shell/shizuku.json` freigegeben.
+- **Offen (am Handy testen, Paul unterwegs):** Karte bei gesperrtem Handy. Befund: Plain-Display → Keyguard schläft die Anzeige (`isSleeping=true`, Maps STOPPED → schwarz).
+  VirtualDevice-Weg scheiterte mit „Could not obtain display info“ (Client-Abfrage mit unserer uid sieht shell-eigene Anzeige nicht). Fix in 521add6: `DisplayManagerGlobal.mDm` während der Erzeugung gegen Shell-Binder tauschen. Log-Zeile prüfen: `virtual device display N (stays on while locked)`.
+  Verworfen: OWN_DISPLAY_GROUP+ALWAYS_UNLOCKED (startet OFF; `input -d N keyevent WAKEUP` weckt auch den Handy-Bildschirm).
+- **Achtung:** Auf Pauls Handy ist noch ein Zwischenstand mit Weck-Schleife installiert (Handy-Bildschirm geht ggf. alle ~20 s an) → als Erstes 2.5.0 installieren.
