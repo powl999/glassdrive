@@ -66,6 +66,8 @@
         <intent>
             <action android:name="android.intent.action.ASSIST" />
         </intent>
+        <!-- Google Android Auto: the dongle-mode guard checks and switches it (Issue #34) -->
+        <package android:name="com.google.android.projection.gearhead" />
     </queries>
 
     <application
@@ -156,5 +158,17 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/type_service" />
         </service>
+        <!-- dongle mode: an AAP session over the Carlinkit dongle (Issue #34) -->
+        <service
+            android:name=".link.DongleService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|mediaProjection" />
+
+        <!-- capture-consent fallback when Shizuku is off (invisible, translucent) -->
+        <activity
+            android:name=".audio.ProjectionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

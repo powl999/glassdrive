@@ -122,6 +122,13 @@ class Settings(ctx: Context) {
         get() = p.getBoolean(K_TEXT_DRIVING, false)
         set(v) = p.edit().putBoolean(K_TEXT_DRIVING, v).apply()
 
+    /** Connect over the Carlinkit dongle at the radio (Handy → Dongle → Radio), replacing wireless
+     *  Android Auto. Google's Android Auto must be off while it is on — the guard switches it
+     *  through Shizuku when available (Issue #34, Paul 17.12.). */
+    var dongleMode: Boolean
+        get() = p.getBoolean(K_DONGLE, false)
+        set(v) = p.edit().putBoolean(K_DONGLE, v).apply()
+
     /** Home grid: favourites in order, hidden entries (entry ids). */
     var favorites: List<String>
         get() = (p.getString(K_FAVS, null) ?: DEFAULT_FAVS).split(',').filter { it.isNotEmpty() }
@@ -150,7 +157,7 @@ class Settings(ctx: Context) {
         const val K_LAN_PORT = "lanPort"; const val K_AUTOSTART = "autoStart"; const val K_EFFECTS = "effects"
         const val K_THEME = "theme"; const val K_TEXT_DRIVING = "textWhileDriving"; const val K_FAVS = "favorites"
         const val K_HIDDEN = "hidden"; const val K_LAST_MEDIA = "lastMedia"; const val K_COMPANION = "companionMac"
-        const val K_NOTIFY_DEFAULT = "notifyDefault"; const val K_MEDIA_SIDE = "mediaSide"
+        const val K_NOTIFY_DEFAULT = "notifyDefault"; const val K_MEDIA_SIDE = "mediaSide"; const val K_DONGLE = "dongleMode"
         const val K_SIDE_SIZE = "sideSize"; const val K_APP_LAYOUT = "appLayout"; const val K_MUSIC_TAP = "musicTap"; const val K_NAV_APP = "navApp"; const val K_RECENT_APPS = "recentApps"
         val LAYOUT_KEYS = setOf(K_MEDIA_SIDE, K_SIDE_SIZE, K_APP_LAYOUT)
         const val DEFAULT_FAVS = "module:music,module:messages,module:assistant,module:settings"

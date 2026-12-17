@@ -1,0 +1,364 @@
+package app.glassdrive.link
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothServerSocket
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.MacAddress
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import app.glassdrive.R
+import app.glassdrive.audio.CarAudio
+import app.glassdrive.car.CarDisplay
+import app.glassdrive.car.CarState
+import app.glassdrive.car.CarUi
+import app.glassdrive.core.wire.GdWire
+import app.glassdrive.maps.MapsHost
+import app.glassdrive.phone.MainActivity
+import app.glassdrive.protocol.AapServices
+import app.glassdrive.protocol.AapSession
+import app.glassdrive.protocol.HeadUnit
+import app.glassdrive.protocol.WirelessBootstrap
+import app.glassdrive.util.L
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Delay before the next reconnect attempt. After a recent good session a short fixed wait (the
+ * head unit just blipped); otherwise exponential backoff capped at 30 s so a head unit that keeps
+ * refusing us is not hammered. Pure, so the schedule is unit-tested.
+ */
+internal fun nextReconnectDelay(recentGoodSession: Boolean, currentDelay: Long): Long =
+    if (recentGoodSession) 5_000L else minOf(currentDelay * 2, 30_000L)
+
+/**
+ * Dongle mode (Paul 17.12., Issue #34): GlassDrive runs over the Carlinkit dongle at the radio —
+ * Handy → Dongle → Radio — and replaces wireless Android Auto. Waits for the head unit on the AA
+ * RFCOMM service, joins its Wi-Fi, opens TCP, runs the AAP handshake (the v1 protocol module,
+ * ported 1:1) and then projects the v2 car UI through CarDisplay/AapServices, with the phone's
+ * media capture streaming into the head unit's audio sink.
+ *
+ * While settings.dongleMode is on, this service owns the phone's Wi-Fi, so StreamService (the
+ * GdWire path) must stay off — StreamService.start() routes here instead (joining the dongle's
+ * Wi-Fi pulls the phone away from every other network, measured 17.12.: ping 1.6 s). Google's
+ * Android Auto owns the same RFCOMM service and must be off; [applyGoogleAa] switches it through
+ * Shizuku when available, otherwise the notification tells Paul to switch it by hand.
+ */
+@Suppress("DEPRECATION")
+class DongleService : Service() {
+
+    private var serverSocket: BluetoothServerSocket? = null
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val radioLock by lazy { RadioLock(this) }
+    @Volatile private var running = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        val guard = applyGoogleAa(this, true)   // AA must not grab the RFCOMM service first
+        startForeground(1, notification(guard ?: "Verbinde mit dem Dongle …"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        if (!running) {
+            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "GlassDrive:dongle").apply { acquire() }
+            CarAudio.restorePhone(this)   // after a crash mid-drive
+            running = true
+            Status.set(Status.State.CONNECTING, "Dongle (AAP)")
+            thread(name = "dongle") { listenLoop() }
+            thread(name = "dhu-link") { dhuLoop() }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        runCatching { serverSocket?.close() }
+        releaseWifi()
+        wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
+        wakeLock = null
+        Status.set(Status.State.IDLE, "")
+        L.i("dongle", "service stopped")
+        super.onDestroy()
+    }
+
+    /**
+     * The head unit offers the AA RFCOMM service; the phone connects to it once Bluetooth (HFP)
+     * is up. Tries every bonded device that looks like a head unit, every few seconds.
+     */
+    @SuppressLint("MissingPermission")
+    private fun listenLoop() {
+        val adapter = getSystemService(BluetoothManager::class.java).adapter
+        val uuid = UUID.fromString(WirelessBootstrap.SERVICE_UUID)
+        L.i("dongle", "looking for a head unit offering ${WirelessBootstrap.SERVICE_UUID}")
+        var delay = 2500L
+        while (running) {
+            val bonded = try { adapter.bondedDevices } catch (e: SecurityException) {
+                L.w("dongle", "no BLUETOOTH_CONNECT permission, retrying"); Thread.sleep(5000); continue
+            }
+            val candidates = bonded.filter { d ->
+                d.uuids?.any { it.uuid == uuid } == true || d.name?.contains("auto", ignoreCase = true) == true
+            }
+            for (device in candidates) {
+                if (!running) break
+                try {
+                    val bt = device.createRfcommSocketToServiceRecord(uuid)
+                    adapter.cancelDiscovery()
+                    bt.connect()
+                    L.i("dongle", "RFCOMM connected: ${device.name} ${device.address}")
+                    Status.set(Status.State.HANDSHAKE, "Dongle: ${device.name ?: "Auto"}")
+                    bt.use { bootstrap(WirelessBootstrap.Channel(it.inputStream, it.outputStream), it.inputStream, device.name ?: "") }
+                    delay = 2500L
+                } catch (e: Exception) {
+                    if (running) L.w("dongle", "${device.name}: ${e.message ?: e}")
+                } finally {
+                    releaseWifi()
+                }
+            }
+            // back off while the head unit keeps dropping us, so the phone is not reconnecting nonstop
+            val recentGood = System.currentTimeMillis() - lastGoodSession < RECENT_SESSION_MS
+            delay = nextReconnectDelay(recentGood, delay)
+            Status.retryInMs = delay
+            Thread.sleep(delay)
+        }
+    }
+
+    /**
+     * Android Auto's Desktop Head Unit (DHU) as a car: `adb forward tcp:5277 tcp:5277`, then
+     * `desktop-head-unit --adb=5277`. It speaks AAP straight over TCP, no Bluetooth or Wi-Fi —
+     * the PC bench for testing without the dongle in the car.
+     */
+    private fun dhuLoop() {
+        val server = runCatching { java.net.ServerSocket(DHU_PORT, 1, java.net.InetAddress.getLoopbackAddress()) }
+            .onFailure { L.w("dongle", "DHU port $DHU_PORT busy (Google Android Auto running?): ${it.message}") }.getOrNull() ?: return
+        server.use {
+            while (running) {
+                runCatching {
+                    it.accept().use { sock ->
+                        sock.soTimeout = 3000
+                        project(sock)
+                    }
+                }.onFailure { e -> if (running) L.w("dongle", "DHU session: ${e.message ?: e}") }
+            }
+        }
+    }
+
+    private fun bootstrap(ch: WirelessBootstrap.Channel, input: java.io.InputStream, hu: String) {
+        var target: WirelessBootstrap.Target? = null
+        var versionDone = false
+        var infoRequested = false
+        while (true) {
+            if (versionDone && !infoRequested && !waitFor(input, 5000)) {
+                L.i("dongle", "HU silent, asking for Wi-Fi info")
+                ch.write(WirelessBootstrap.INFO_REQUEST); infoRequested = true
+                continue
+            }
+            if (!waitFor(input, 20000)) { L.i("dongle", "HU silent for 20 s, reconnecting"); return }
+            val m = ch.read()
+            when (m.id) {
+                WirelessBootstrap.START_REQUEST -> {
+                    target = WirelessBootstrap.parseStart(m.payload)
+                    L.i("dongle", "HU start request: $target")
+                    // Google's order: answer the start request at once, then ask for Wi-Fi info
+                    ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(target))
+                    if (!infoRequested) { ch.write(WirelessBootstrap.INFO_REQUEST); infoRequested = true }
+                }
+                WirelessBootstrap.INFO_RESPONSE -> {
+                    val info = WirelessBootstrap.parseInfo(m.payload)
+                    L.i("dongle", "HU Wi-Fi: ssid=${info.ssid} key=${info.key.length} chars bssid=${info.bssid} security=${info.securityMode} ap=${info.apType}")
+                    val network = joinWifi(info)
+                    val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
+                    L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
+                    val sock = network.socketFactory.createSocket()
+                    sock.connect(InetSocketAddress(t.ip, t.port), 5000)
+                    sock.soTimeout = 3000
+                    if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
+                    ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
+                    L.i("dongle", "TCP connected, starting AAP")
+                    Status.set(Status.State.HANDSHAKE, "Dongle: ${t.ip}:${t.port}")
+                    // keep serving the Bluetooth channel during the session (the HU pings over it)
+                    thread(name = "rfcomm-keepalive", isDaemon = true) {
+                        runCatching {
+                            while (true) {
+                                val r = ch.read()
+                                if (r.id == WirelessBootstrap.PING_REQUEST) ch.write(WirelessBootstrap.PING_RESPONSE, r.payload)
+                            }
+                        }.onFailure { L.i("dongle", "RFCOMM keepalive ended: ${it.message}") }
+                    }
+                    sock.use { project(it) }
+                    return
+                }
+                WirelessBootstrap.VERSION_REQUEST -> {
+                    ch.write(WirelessBootstrap.VERSION_RESPONSE, WirelessBootstrap.versionResponse())
+                    versionDone = true
+                }
+                WirelessBootstrap.PING_REQUEST -> ch.write(WirelessBootstrap.PING_RESPONSE, m.payload)
+                else -> L.i("dongle", "RFCOMM message ${m.id}: ${m.payload.toHex()}")
+            }
+        }
+    }
+
+    @Volatile private var lastGoodSession = 0L
+    private var sessionStart = 0L
+
+    /** Runs one AAP session on [sock]: handshake, channels, then the car display until the car disconnects. */
+    private fun project(sock: java.net.Socket) {
+        sessionStart = System.currentTimeMillis()
+        lateinit var session: AapSession
+        session = AapSession(sock.getInputStream(), sock.getOutputStream(), ::log, onIdle = { session.sendVersionRequest() })
+        var car: CarDisplay? = null
+        lateinit var services: AapServices
+        services = AapServices(session, ::log, object : AapServices.Listener {
+            override fun onHeadUnit(hu: HeadUnit) {
+                runCatching { java.io.File(filesDir, "headunit.bin").writeBytes(session.serviceDiscovery ?: ByteArray(0)) }
+            }
+            override fun onVideoReady(config: HeadUnit.VideoConfig) {
+                car?.stop()
+                car = CarDisplay(this@DongleService, config, services, ::log) { ctx -> CarUi.create(ctx) }.also { it.start() }
+                Status.set(Status.State.STREAMING, "Dongle: ${config.width}x${config.height}")
+            }
+            override fun onAudioReady(sink: HeadUnit.Audio) {
+                if (sink.type == 3) CarAudio.start(this@DongleService, services, sink, notification("GlassDrive am Auto (Dongle)"), ::log)
+            }
+            override fun onVideoFocus(focused: Boolean) { if (focused) car?.keyFrame() }
+            override fun onTouch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>) {
+                val input = services.headUnit?.input
+                car?.touch(action, actionIndex, pointers, input?.touchW ?: 0, input?.touchH ?: 0)
+            }
+            override fun onKey(keycode: Int, down: Boolean, longPress: Boolean) {
+                // same routing as the GdWire path: the car shell handles radio keys and back
+                Handler(Looper.getMainLooper()).post { CarState.onKey(this@DongleService, keycode, if (down) GdWire.KEY_DOWN else GdWire.KEY_UP) }
+            }
+            override fun onSensor(type: Int, data: ByteArray) { L.i("dongle", "sensor $type: ${data.toHex()}") }
+        })
+        session.services = services
+        radioLock.hold()   // the dongle's Wi-Fi must not enter power save mid-stream
+        try {
+            session.run()
+        } finally {
+            car?.stop()
+            CarAudio.release()   // stops capture, restores phone volume, releases projection
+            MapsHost.release()   // phone apps go back to the phone
+            radioLock.release()
+            if (System.currentTimeMillis() - sessionStart > 60_000 && session.stage == AapSession.Stage.STREAMING) lastGoodSession = System.currentTimeMillis()
+            Status.set(Status.State.WAITING, "Dongle: AAP ended at ${session.stage}")
+            L.i("dongle", "AAP ended at stage ${session.stage}")
+        }
+    }
+
+    private fun joinWifi(info: WirelessBootstrap.WifiInfo): Network {
+        // With Shizuku, join the dongle's Wi-Fi over the shell first. A plain WifiNetworkSpecifier
+        // request pops the system "connect to AutoKit-…?" dialog on every drive (and its first scan
+        // is often empty); joining via `cmd wifi connect-network` is silent, and the specifier
+        // request below then just binds to the already-connected network without a dialog.
+        if (MapsHost.permitted) {
+            val bssid = info.bssid?.let { " -b $it" } ?: ""
+            MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid")
+        }
+        val spec = WifiNetworkSpecifier.Builder().setSsid(info.ssid).setWpa2Passphrase(info.key).apply {
+            info.bssid?.let { b -> runCatching { setBssid(MacAddress.fromString(b)) } }
+        }.build()
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(spec)
+            .build()
+        val result = CompletableFuture<Network>()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { result.complete(network) }
+            override fun onUnavailable() { result.completeExceptionally(IllegalStateException("Wi-Fi unavailable")) }
+        }
+        wifiCallback = cb
+        getSystemService(ConnectivityManager::class.java).requestNetwork(request, cb)
+        return result.get(180, TimeUnit.SECONDS)
+    }
+
+    /** Head unit address when it did not send a start request: the Wi-Fi's default gateway. */
+    private fun gateway(network: Network): String {
+        val lp = getSystemService(ConnectivityManager::class.java).getLinkProperties(network)
+        return lp?.routes?.firstOrNull { it.isDefaultRoute && it.gateway != null }?.gateway?.hostAddress
+            ?: lp?.dhcpServerAddress?.hostAddress ?: error("no gateway on head unit Wi-Fi")
+    }
+
+    private fun releaseWifi() {
+        wifiCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        wifiCallback = null
+    }
+
+    private fun notification(text: String): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_link), NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, DongleService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_car)
+            .setContentTitle("GlassDrive")
+            .setContentText(text)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, getString(R.string.action_stop), stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun waitFor(input: java.io.InputStream, ms: Long): Boolean {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            if (input.available() > 0) return true
+            Thread.sleep(100)
+        }
+        return false
+    }
+
+    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+
+    companion object {
+        const val ACTION_STOP = "app.glassdrive.DONGLE_STOP"
+        const val DHU_PORT = 5277
+        private const val GEARHEAD = "com.google.android.projection.gearhead"
+        const val RECENT_SESSION_MS = 120_000L
+        private const val CHANNEL = "link"
+
+        fun start(ctx: Context) { ctx.startForegroundService(Intent(ctx, DongleService::class.java)) }
+        fun stop(ctx: Context) { ctx.startService(Intent(ctx, DongleService::class.java).setAction(ACTION_STOP)) }
+
+        /**
+         * Google's Android Auto must stay off while the dongle mode is on: it owns the same RFCOMM
+         * service (same UUID) and two apps fighting over it break the session. With Shizuku this
+         * disables (on) / enables (off) the package; without Shizuku Paul switches it by hand and
+         * the notification says so. Returns a hint for the notification when something is missing,
+         * null when everything is fine or nothing had to be done.
+         */
+        fun applyGoogleAa(ctx: Context, on: Boolean): String? {
+            val installed = runCatching { ctx.packageManager.getPackageInfo(GEARHEAD, 0) }.isSuccess
+            if (!installed) return null
+            if (!MapsHost.permitted) return if (on) "Google Android Auto läuft noch – Shizuku aus, manuell deaktivieren." else null
+            return try {
+                val out = MapsHost.shellSync(if (on) "pm disable-user --user 0 $GEARHEAD" else "pm enable $GEARHEAD")
+                L.i("dongle", "google aa ${if (on) "off" else "on"}: $out")
+                null
+            } catch (e: Exception) {
+                L.w("dongle", "google aa guard failed", e)
+                if (on) "Dongle-Guard fehlgeschlagen: ${e.message}" else null
+            }
+        }
+
+        fun log(msg: String) = L.i("dongle", msg)
+    }
+}

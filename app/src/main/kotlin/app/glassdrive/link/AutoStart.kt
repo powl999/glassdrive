@@ -62,7 +62,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val s = GdApp.of(ctx).settings
         L.i("autostart", "${intent.action}")
-        if (s.autoStart && (s.pairCode.isNotEmpty() || s.lanHost.isNotEmpty()))
+        // Dongle mode starts on its own too: the dongle is always in the car (Issue #34).
+        if (s.dongleMode || (s.autoStart && (s.pairCode.isNotEmpty() || s.lanHost.isNotEmpty())))
             runCatching { StreamService.start(ctx, "boot") }.onFailure { L.w("autostart", "boot start refused", it) }
     }
 }

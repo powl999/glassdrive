@@ -20,6 +20,7 @@ import app.glassdrive.R
 import app.glassdrive.core.design.Tokens
 import app.glassdrive.core.design.Tokens.Space
 import app.glassdrive.core.wire.PairCode
+import app.glassdrive.link.DongleService
 import app.glassdrive.link.Status
 import app.glassdrive.link.StreamService
 import app.glassdrive.ui.Backdrop
@@ -124,6 +125,12 @@ class MainActivity : Activity() {
             c.addView(lanBox)
         }, lp(bottom = Space.M))
 
+        col.addView(panel("Dongle-Modus") { c ->
+            c.addView(caption("Der Carlinkit-Dongle am Radio ersetzt dann kabelloses Android Auto: GlassDrive läuft über den Dongle (Handy → Dongle → Radio). Wi-Fi Direct ist dabei aus – der Dongle belegt das Handy-WLAN."), lp(bottom = Space.S))
+            c.addView(ListRow(this, R.drawable.gd_car, "Über Dongle verbinden", "Ersetzt Wireless Android Auto am Radio",
+                Toggle(this, settings.dongleMode) { onDongleToggle(it) }))
+        }, lp(bottom = Space.M))
+
         col.addView(panel("Automatisch starten") { c ->
             c.addView(ListRow(this, R.drawable.gd_car, "Im Auto von selbst verbinden", "wenn das Radio per Bluetooth da ist",
                 Toggle(this, settings.autoStart) { settings.autoStart = it }))
@@ -195,7 +202,24 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ status
 
+    /** Dongle-Modus-Schalter: der GdWire-Weg muss aus sein (er teilt sich das Handy-WLAN mit dem
+     *  Dongle), den Google-AA-Ausschalter macht der Service beim Start (Shizuku-Guard). */
+    private fun onDongleToggle(on: Boolean) {
+        settings.dongleMode = on
+        if (on) {
+            StreamService.stop(this)
+            DongleService.start(this)
+        } else {
+            DongleService.stop(this)
+            DongleService.applyGoogleAa(this, false)   // Google AA zurückgeben
+        }
+    }
+
     private fun toggleLink() {
+        if (settings.dongleMode) {
+            if (Status.state == Status.State.IDLE) DongleService.start(this) else DongleService.stop(this)
+            return
+        }
         if (Status.state == Status.State.IDLE) {
             if (settings.pairCode.isEmpty() && settings.transport != "lan") { detailLabel.text = "Erst den Kopplungscode vom Radio eintragen."; return }
             StreamService.start(this, "app")

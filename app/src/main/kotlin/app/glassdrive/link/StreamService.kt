@@ -391,6 +391,8 @@ class StreamService : Service(), PhoneSession.Listener {
         var contentFactory: (Context) -> View = { app.glassdrive.car.CarUi.create(it) }
 
         fun start(ctx: Context, reason: String) {
+            // Dongle mode owns the phone's Wi-Fi: the GdWire transports would fight it (Issue #34).
+            if (GdApp.of(ctx).settings.dongleMode) { DongleService.start(ctx); return }
             ctx.startForegroundService(Intent(ctx, StreamService::class.java).putExtra(EXTRA_REASON, reason))
         }
 
