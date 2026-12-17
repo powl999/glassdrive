@@ -28,7 +28,7 @@ class CallBar(ctx: Context) : GlassPanel(ctx, Tokens.Radius.PILL, GlassDrawable.
     }
     private val hang = roundButton(ctx, R.drawable.gd_close, Tokens.Touch.MAIN, GlassButton.Style.SECONDARY) { CallState.hangUp(context) }
     private var unobserve: (() -> Unit)? = null
-    private val tick = object : Runnable { override fun run() { refresh(); if (CallState.phase != CallState.Phase.IDLE) postDelayed(this, 1000) } }
+    private val tick = object : Runnable { override fun run() { CallState.poll(); refresh(); if (CallState.phase != CallState.Phase.IDLE) postDelayed(this, 1000) } }
 
     init {
         val row = LinearLayout(ctx).apply {

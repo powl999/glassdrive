@@ -1,0 +1,47 @@
+package app.glassdrive.maps
+
+import android.accessibilityservice.AccessibilityService
+import android.os.Bundle
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import app.glassdrive.util.L
+
+/**
+ * Types into apps on the car displays (Paul 17.12.: "ich brauche ein Keyboard"). Gboard does not
+ * come up there and raw key events do not reach text fields, so GlassDrive's car keyboard hands its
+ * text to this service, which sets it into the focused field of that display. It reads no events
+ * and acts only on [type]; never logs the text.
+ */
+class TypeService : AccessibilityService() {
+    override fun onServiceConnected() { instance = this; L.i("type", "ready") }
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+    override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
+
+    private fun typeOn(displayId: Int, text: String): Boolean {
+        val windows = windowsOnAllDisplays.get(displayId).orEmpty()
+        val field = windows.firstNotNullOfOrNull { w -> w.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+            ?: windows.firstNotNullOfOrNull { w -> w.root?.let(::firstEditable) }
+            ?: return false
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        val ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        // search fields start the search on enter
+        if (ok) field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        return ok
+    }
+
+    private fun firstEditable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (n.isEditable) return n
+        for (i in 0 until n.childCount) n.getChild(i)?.let(::firstEditable)?.let { return it }
+        return null
+    }
+
+    companion object {
+        @Volatile private var instance: TypeService? = null
+        val ready get() = instance != null
+
+        /** false: service off or no text field on that display. */
+        fun type(displayId: Int, text: String): Boolean =
+            runCatching { instance?.typeOn(displayId, text) ?: false }.getOrElse { L.w("type", "failed: ${it.javaClass.simpleName}"); false }
+    }
+}

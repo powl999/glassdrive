@@ -354,9 +354,57 @@ object MapsHost {
     }
 
     fun release() {
+        stopWatch()
         watchdogs.values.forEach(main::removeCallbacks); watchdogs.clear(); lastRecovery.clear(); lastLaunch.clear()
         displays.values.forEach { it.release() }; displays.clear(); started.clear(); recoveryAttempts.clear()
         runCatching { (virtualDevice as? AutoCloseable)?.close() }; virtualDevice = null
+    }
+
+    /**
+     * Paul 17.12.: apps open in the car could not be used on the phone (the launcher only brought
+     * them to front on their hidden car display). Watches the system's activity starts; when the
+     * phone's user (phone on and unlocked) opens such an app, [onPhoneOpen] hands it back.
+     * Our own starts come from shell (uid 2000), the app's own from its uid: both ignored.
+     */
+    var onPhoneOpen: ((String) -> Unit)? = null
+    @Volatile private var startWatch: Process? = null
+    private val startPkg = Regex("cmp=([^/ }]+)/")
+    private val startUid = Regex("from uid (\\d+)")
+
+    fun watchPhoneStarts(ctx: Context) {
+        if (startWatch != null) return
+        val app = ctx.applicationContext
+        thread(name = "start-watch", isDaemon = true) {
+            runCatching {
+                val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+                m.isAccessible = true
+                val p = m.invoke(null, arrayOf("logcat", "-b", "system", "-T", "1", "-v", "brief", "ActivityTaskManager:I", "*:S"), null, null) as Process
+                startWatch = p
+                val pm = app.packageManager
+                val power = app.getSystemService(android.os.PowerManager::class.java)
+                val keyguard = app.getSystemService(android.app.KeyguardManager::class.java)
+                p.inputStream.bufferedReader().forEachLine { line ->
+                    if (!line.contains("START u0")) return@forEachLine
+                    val pkg = startPkg.find(line)?.groupValues?.get(1) ?: return@forEachLine
+                    if (pkg !in displays || pkg in detached) return@forEachLine
+                    val uid = startUid.find(line)?.groupValues?.get(1)?.toIntOrNull() ?: return@forEachLine
+                    val own = runCatching { pm.getPackageUid(pkg, 0) }.getOrDefault(-1)
+                    if (uid == 2000 || uid == own || uid == android.os.Process.myUid()) return@forEachLine
+                    if (!power.isInteractive || keyguard.isKeyguardLocked) return@forEachLine
+                    log("phone opened $pkg: back to the phone")
+                    main.post { onPhoneOpen?.invoke(pkg) }
+                }
+            }.onFailure { log("start watch: $it") }
+            startWatch = null
+        }
+    }
+
+    fun stopWatch() { startWatch?.destroy(); startWatch = null }
+
+    /** [pkg] now runs on the phone screen (after [releaseApp]). */
+    fun showOnPhone(ctx: Context, pkg: String) {
+        val c = ctx.packageManager.getLaunchIntentForPackage(pkg)?.component ?: return
+        shell("sleep 0.4; am start --display 0 -f 0x10000000 -n ${c.flattenToShortString()}")
     }
 
     /** Runs a shell command synchronously with Shizuku's shell rights. */
@@ -404,6 +452,13 @@ object MapsHost {
     }
 
     /** Route soft keyboard (IME) to the car virtual display instead of the phone screen. */
+    /** [text] into the focused field of [pkg]'s car display: clipboard, paste, enter. */
+    fun typeText(ctx: Context, pkg: String, text: String) {
+        val id = displays[pkg]?.display?.displayId ?: return
+        if (TypeService.type(id, text)) return
+        log("type: no text field or keyboard service off (display $id)")
+    }
+
     private fun setLocalIme(displayId: Int) = runCatching {
         HiddenApiBypass.addHiddenApiExemptions("")
         val wb = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("window"))

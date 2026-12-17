@@ -29,6 +29,14 @@ object CallState {
     private val main = Handler(Looper.getMainLooper())
     private var ctx: Context? = null
     private var started = false
+    @Suppress("DEPRECATION") private var listener: PhoneStateListener? = null
+
+    /** Safety net while a call shows: the real state, in case an event got lost. */
+    @Suppress("DEPRECATION")
+    fun poll() {
+        val tm = ctx?.getSystemService(TelephonyManager::class.java) ?: return
+        runCatching { tm.callState }.getOrNull()?.let { update(it, null) }
+    }
 
     fun observe(l: () -> Unit): () -> Unit { listeners += l; return { listeners -= l } }
 
@@ -39,9 +47,11 @@ object CallState {
         val tm = c.getSystemService(TelephonyManager::class.java) ?: return
         runCatching {
             // the old listener still hands over the number (with READ_CALL_LOG); the new callback does not
-            tm.listen(object : PhoneStateListener(java.util.concurrent.Executor { main.post(it) }) {
+            // held here: telephony keeps only a weak reference, a collected listener misses the call's end
+            listener = object : PhoneStateListener(java.util.concurrent.Executor { main.post(it) }) {
                 override fun onCallStateChanged(state: Int, number: String?) = update(state, number)
-            }, PhoneStateListener.LISTEN_CALL_STATE)
+            }
+            tm.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
             started = true
         }.onFailure { L.w("call", "no call state: ${it.javaClass.simpleName}") }
     }

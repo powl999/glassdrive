@@ -20,7 +20,7 @@ import app.glassdrive.ui.pressable
  * capital first letter after a sentence end.
  */
 @SuppressLint("ViewConstructor")
-class CarKeyboard(ctx: Context, title: String, private val onSend: (String) -> Unit) : LinearLayout(ctx) {
+class CarKeyboard(ctx: Context, title: String, private val reply: Boolean = true, private val onSend: (String) -> Unit) : LinearLayout(ctx) {
     private val text = StringBuilder()
     private val field = Label(ctx, Tokens.Type.BODY)
     private val keys = LinearLayout(ctx).apply { orientation = VERTICAL }
@@ -30,7 +30,7 @@ class CarKeyboard(ctx: Context, title: String, private val onSend: (String) -> U
     init {
         orientation = VERTICAL
         setPadding(ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M))
-        addView(Label(ctx, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { text = "ANTWORT AN ${title.uppercase()}" }, lp(Space.XS))
+        addView(Label(ctx, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { text = if (reply) "ANTWORT AN ${title.uppercase()}" else title.uppercase() }, lp(Space.XS))
         val box = GlassPanel(ctx, Tokens.Radius.M)
         field.setPadding(ctx.dp(Space.M), ctx.dp(Space.S), ctx.dp(Space.M), ctx.dp(Space.S))
         field.minHeight = ctx.dp(Tokens.Touch.MIN); field.maxLines = 3; field.gravity = Gravity.CENTER_VERTICAL
@@ -43,7 +43,7 @@ class CarKeyboard(ctx: Context, title: String, private val onSend: (String) -> U
     private fun lp(bottom: Int) = LayoutParams(-1, -2).apply { bottomMargin = context.dp(bottom) }
 
     private fun render() {
-        field.text = if (text.isEmpty()) "Antwort tippen …" else "$text│"
+        field.text = if (text.isEmpty()) if (reply) "Antwort tippen …" else "Tippen …" else "$text│"
         field.role = if (text.isEmpty()) Label.Role.TERTIARY else Label.Role.PRIMARY
         field.recolor()
         keys.removeAllViews()
@@ -63,7 +63,7 @@ class CarKeyboard(ctx: Context, title: String, private val onSend: (String) -> U
         last.addView(key(",") { type(",") })
         last.addView(key("Leerzeichen", weight = 4.5f) { type(" ") })
         last.addView(key(".") { type(".") })
-        last.addView(key("Senden", R.drawable.gd_send, weight = 2.4f, primary = true) {
+        last.addView(key(if (reply) "Senden" else "Fertig", if (reply) R.drawable.gd_send else R.drawable.gd_check, weight = 2.4f, primary = true) {
             val t = text.toString().trim()
             if (t.isNotEmpty()) onSend(t)
         })

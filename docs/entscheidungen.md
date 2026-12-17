@@ -274,3 +274,7 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Einheitliche Dichte: Apps 150 dpi, Navi 160/170.
 - Navi-Tausch: zweite Navi-App als Knopf unter dem Navi-Knopf; weggetauschte Navi-App läuft weiter (kein Watchdog-Neustart), Rücktausch < 1,5 s.
 - Tipp auf den Navi-Knopf schließt eine App neben der Karte; Musik-App nicht mehr in der Leiste (dafür gibt es die Musik-Karte).
+- Maps-Fahrmodus startet Maps nur bei entsperrtem Handy (geprüft 17.12.). Ersatz: Maps-Fläche 128 dp höher gerendert, die Handy-Leiste unten (Explore/Du/Beitragen) liegt unter dem Rand.
+- Tastatur für Apps: Gboard erscheint auf den Auto-Displays nicht, rohe Tasten erreichen Textfelder nicht. Eigene Tastatur + Bedienungshilfe TypeService (ACTION_SET_TEXT + IME_ENTER), liest nichts mit. Paul schaltet sie in den Bedienungshilfen selbst ein.
+- App am Handy öffnen: Shizuku-logcat-Wächter auf ActivityTaskManager START; Start durch Fremd-UID bei entsperrtem Handy gibt die App ans Handy zurück.
+- Anrufleiste: PhoneStateListener stark referenziert (Telephony hält ihn nur schwach) + Status-Abfrage jede Sekunde.

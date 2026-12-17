@@ -12,8 +12,8 @@ android {
         applicationId = "app.glassdrive"
         minSdk = 31
         targetSdk = 36
-        versionCode = 283
-        versionName = "2.8.3"
+        versionCode = 284
+        versionName = "2.8.4"
     }
 
     // Own key (.signing/, git-ignored): debug and release share it so updates install over each other.

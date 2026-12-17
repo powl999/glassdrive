@@ -9,4 +9,5 @@
     <string name="err_no_usb_radio">Kein Radio am USB</string>
     <string name="err_no_code">Kein Kopplungscode eingetragen</string>
     <string name="err_not_set_up">Noch nicht eingerichtet</string>
+    <string name="type_service_desc">Lässt dich mit der GlassDrive-Tastatur im Auto in Apps tippen (Suche in Spotify, Maps, WhatsApp). Liest nichts mit, setzt nur den getippten Text ins Feld.</string>
 </resources>

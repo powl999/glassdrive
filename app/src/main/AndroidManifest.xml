@@ -142,5 +142,11 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- car keyboard into apps on the car displays -->
+        <service android:name=".maps.TypeService" android:exported="false" android:label="GlassDrive Tastatur"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/type_service" />
+        </service>
     </application>
 </manifest>

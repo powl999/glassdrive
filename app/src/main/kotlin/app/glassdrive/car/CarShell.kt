@@ -95,6 +95,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         addView(bannerLayer, LayoutParams(-1, -1))
         // calls float on top of everything, top centre (Paul 17.12.: telephone)
         app.glassdrive.phone.CallState.start(ctx)
+        // an app opened on the phone leaves the car screen (Paul 17.12.)
+        app.glassdrive.maps.MapsHost.onPhoneOpen = { pkg -> handToPhone(pkg) }
+        app.glassdrive.maps.MapsHost.watchPhoneStarts(ctx)
         addView(CallBar(ctx), LayoutParams(ctx.dp(520), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(Space.M) })
         // assistant phase pill (12f): bottom centre, calm glass, only while the assistant runs
         assistPillText = Label(ctx, Tokens.Type.LABEL).apply {
@@ -427,6 +430,37 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     /** Slim head above a phone app: icon + name, one action ([icon]) and close. */
+    /**
+     * Gboard does not come up on the apps' car displays: GlassDrive's own keyboard types the text,
+     * which goes into the app's focused field (paste + enter, so umlauts work too).
+     */
+    /** The phone's user opened [pkg] there: take it off the car screen and show it on the phone. */
+    private fun handToPhone(pkg: String) {
+        if (NavApps.isNav(context, pkg)) {
+            navViews.remove(pkg)?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            if (pkg == settings.navApp) {
+                mapView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+                mapView = null
+                app.glassdrive.maps.MapsHost.releaseApp(pkg)
+                mapSlot?.let { slot ->
+                    slot.removeAllViews()
+                    slot.addView(GlassButton(context, R.drawable.gd_nav, "Karte zurückholen", GlassButton.Style.PRIMARY, Tokens.Touch.MAIN) { mapInto(slot) },
+                        LayoutParams(-2, context.dp(Tokens.Touch.MAIN), Gravity.CENTER))
+                }
+            } else app.glassdrive.maps.MapsHost.releaseApp(pkg)
+        } else {
+            if (sideApp == pkg) { sideApp = null; layoutSide() }
+            if (current == APP_PREFIX + pkg) show(PAGE_HOME)
+            closeApp(pkg)
+        }
+        app.glassdrive.maps.MapsHost.showOnPhone(context, pkg)
+    }
+
+    fun typeInto(pkg: String) {
+        if (!app.glassdrive.maps.TypeService.ready) { hint("Am Handy: Bedienungshilfen > GlassDrive Tastatur einschalten", R.drawable.gd_keyboard); return }
+        openSheet(CarKeyboard(context, "Text eingeben", reply = false) { t -> closeSheet(); app.glassdrive.maps.MapsHost.typeText(context, pkg, t) }, 0.72f)
+    }
+
     fun appHead(pkg: String, icon: Int, onAction: () -> Unit, onClose: () -> Unit): View {
         val pm = context.packageManager
         val head = LinearLayout(context).apply {
@@ -441,6 +475,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         head.addView(Label(context, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { text = name; maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
         // slim strip, not a bar (Paul 17.12.: "riesiger grauer Balken ist zu aufdringlich")
         val bs = context.dp(32)
+        head.addView(roundButton(context, R.drawable.gd_keyboard, 32, GlassButton.Style.QUIET) { typeInto(pkg) }, LinearLayout.LayoutParams(bs, bs).apply { rightMargin = context.dp(Space.XS) })
         head.addView(roundButton(context, icon, 32, GlassButton.Style.QUIET, onAction), LinearLayout.LayoutParams(bs, bs))
         head.addView(roundButton(context, R.drawable.gd_close, 32, GlassButton.Style.QUIET, onClose), LinearLayout.LayoutParams(bs, bs).apply { leftMargin = context.dp(Space.XS) })
         return head
@@ -547,6 +582,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             .also { if (it is app.glassdrive.maps.MapsView) mapView = it }
         (v.parent as? android.view.ViewGroup)?.removeView(v)
         slot.addView(v, LayoutParams(-1, -1))
+        // keyboard for the map app's search field (Paul 17.12.: "ich brauche ein Keyboard")
+        if (v is app.glassdrive.maps.MapsView && settings.navApp == app.glassdrive.maps.MapsHost.MAPS) slot.addView(roundButton(context, R.drawable.gd_keyboard, Tokens.Touch.MIN, GlassButton.Style.SECONDARY) { typeInto(settings.navApp) },
+            LayoutParams(context.dp(Tokens.Touch.MIN), context.dp(Tokens.Touch.MIN), Gravity.BOTTOM or Gravity.START).apply { setMargins(context.dp(Space.M), 0, 0, context.dp(Space.M)) })
     }
 
     private fun releaseMap() {

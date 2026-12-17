@@ -55,10 +55,27 @@ class MapsView(
         })
     }
 
+    /**
+     * Google Maps without its driving mode (refused while the phone is locked, i.e. nearly always in
+     * the car) shows the phone sheet (Explore / You / Contribute). The surface is laid out taller than
+     * the pane so that sheet sits below the visible edge; touches keep their coordinates (top aligned).
+     */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l; val h = b - t
+        val crop = if (pkg == MapsHost.MAPS) SHEET_DP * (if (w < 500) 160 else 170) / 160 else 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            val ch = if (c === surfaceView) h + crop else h
+            c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
+            c.layout(0, 0, w, ch)
+        }
+    }
+
     override fun onInterceptTouchEvent(e: MotionEvent) = live
     override fun onTouchEvent(e: MotionEvent): Boolean { if (live) MapsHost.touch(pkg, e); return live }
 
     companion object {
+        private const val SHEET_DP = 128
         private val WORKER = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "map-attach").apply { isDaemon = true } }
     }
 }
