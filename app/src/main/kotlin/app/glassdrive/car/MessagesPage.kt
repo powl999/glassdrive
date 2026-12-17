@@ -199,6 +199,8 @@ class MessagesPage(private val shell: CarShell) : CarPage {
             if (NotifyHub.markRead(ctx, m.key)) shell.hint("Als gelesen markiert", R.drawable.gd_check)
         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ctx.dp(Space.S) })
         manage.addView(GlassButton(ctx, R.drawable.gd_trash, "Entfernen", GlassButton.Style.SECONDARY) { NotifyHub.dismiss(m.key) })
+        // Paul 17.12.: "über Nachrichten die Apps direkt öffnen" - the chat itself, in the app pane
+        if (ctx.packageManager.getLaunchIntentForPackage(m.pkg) != null) manage.addView(GlassButton(ctx, R.drawable.gd_mirror, "In ${m.app} öffnen", GlassButton.Style.SECONDARY) { shell.openFromMessage(m.pkg, m.open) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(Space.S) })
         col.addView(manage, lp(Space.L))
 
         col.addView(Label(ctx, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { text = "INHALT VON ${m.app.uppercase()}" }, lp(Space.XS))

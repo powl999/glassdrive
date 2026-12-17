@@ -124,7 +124,12 @@ object MediaHub {
         val c = ctx ?: return 0
         val um = c.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return 0
         val now = System.currentTimeMillis()
-        val t = runCatching { um.queryAndAggregateUsageStats(now - 7 * 86_400_000L, now)[pkg]?.lastTimeVisible ?: 0L }.getOrDefault(0L)
+        // only "on screen" events: Spotify also logs media interactions when Melo steers it (Connect)
+        val t = maxOf(openedInCar[pkg] ?: 0L, runCatching {
+            val ev = um.queryEvents(now - 86_400_000L, now); val e = android.app.usage.UsageEvents.Event(); var last = 0L
+            while (ev.hasNextEvent()) { ev.getNextEvent(e); if (e.packageName == pkg && (e.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED || e.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED)) last = e.timeStamp }
+            last
+        }.getOrDefault(0L))
         if (t == 0L && !usageAsked) {
             usageAsked = true
             kotlin.concurrent.thread(isDaemon = true) { runCatching { app.glassdrive.maps.MapsHost.shellSync("appops set ${c.packageName} GET_USAGE_STATS allow") } }
@@ -132,6 +137,9 @@ object MediaHub {
         return t
     }
     private var usageAsked = false
+    private val openedInCar = HashMap<String, Long>()
+    /** An app was opened in the car (GlassDrive): counts as used now. */
+    fun markUsed(pkg: String) { openedInCar[pkg] = System.currentTimeMillis(); update(all) }
 
     private fun use(c: MediaControllerCompat?) {
         controller?.unregisterCallback(cb)

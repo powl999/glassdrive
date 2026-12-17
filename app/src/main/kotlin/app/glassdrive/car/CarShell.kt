@@ -282,6 +282,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     private fun noteRecent(pkg: String) {
         if (NavApps.isNav(context, pkg)) return
+        app.glassdrive.media.MediaHub.markUsed(pkg)
         settings.recentApps = (listOf(pkg) + settings.recentApps.filter { it != pkg }).take(8)
         updateRecent()
     }
@@ -459,6 +460,27 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         }, 600)
     }
 
+    /**
+     * A message's app with that chat: the app opens beside the map, then the notification's own tap
+     * target is sent onto its car display (launch display), so the conversation itself shows.
+     */
+    fun openFromMessage(pkg: String, open: android.app.PendingIntent?) {
+        if (sideApp == pkg) closeSideApp()
+        openSideApp(pkg)
+        if (open == null) return
+        fun send(tries: Int) {
+            main.postDelayed({
+                val id = app.glassdrive.maps.MapsHost.displayIdOf(pkg)
+                if (id == null) { if (tries < 10) send(tries + 1); return@postDelayed }
+                val o = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(id)
+                if (android.os.Build.VERSION.SDK_INT >= 34) o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                runCatching { open.send(context, 0, null, null, null, null, o.toBundle()) }
+                    .onFailure { app.glassdrive.util.L.w("shell", "open chat: ${it.javaClass.simpleName}") }
+            }, 700)
+        }
+        send(0)
+    }
+
     fun goHome() {
         val big = current.takeIf { it.startsWith(APP_PREFIX) }?.removePrefix(APP_PREFIX)
         val side = sideApp
@@ -475,6 +497,11 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             // Paul 17.12.: the nav button (Maps / Blitzer.de) always goes back to map + music card: every
             // open app (big page and the one beside the map, which used to come back behind a big one),
             // grid, settings, messages close; the music card stays
+            // Paul 17.12.: nav button again with nothing open = back inside the nav app (route, search, menu);
+            // if that leaves the app, it comes straight back
+            id == PAGE_HOME && current == PAGE_HOME && sideApp == null && !cardHidden -> settings.navApp.let { nav ->
+                app.glassdrive.maps.MapsHost.back(nav) { app.glassdrive.maps.MapsHost.ensureRunning(context, nav) }
+            }
             id == PAGE_HOME -> goHome()
             id == PAGE_MUSIC && MediaHub.now?.pkg != null -> openMusicApp()
             else -> show(id)

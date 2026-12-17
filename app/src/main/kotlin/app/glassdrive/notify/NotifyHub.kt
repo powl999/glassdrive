@@ -42,6 +42,8 @@ object NotifyHub {
         val reply: Notification.Action?,
         val choices: List<String>,
         val markRead: Notification.Action?,
+        /** Tap target of the notification: opens the chat in the app (car display). */
+        val open: android.app.PendingIntent? = null,
     ) {
         val canReply get() = reply != null
     }
@@ -132,6 +134,7 @@ object NotifyHub {
             reply = reply,
             choices = reply?.remoteInputs?.flatMap { it.choices?.map(CharSequence::toString).orEmpty() }.orEmpty(),
             markRead = actions.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ },
+            open = n.contentIntent,
         )
         msgs[sbn.key] = m
         val passesDnd = !ranked || ranking.matchesInterruptionFilter()
