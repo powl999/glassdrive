@@ -15,6 +15,12 @@ import app.glassdrive.util.L
 object AudioLink {
     private const val CHUNK = AudioCapture.RATE / 50 * AudioCapture.CHANNELS * 2   // 20 ms, 16 bit
     @Volatile private var running = false
+    /**
+     * True while the assistant listens: Android lets only one app capture at a time unless the
+     * assistant is on top (AudioPolicyService allowCapture=0), so the music capture pauses (Paul 17.12.:
+     * "teste Assistant" - it heard nothing while the link audio ran).
+     */
+    @Volatile var hold = false
     private var thread: Thread? = null
 
     private fun prefs(c: Context) = c.getSharedPreferences("audio_link", Context.MODE_PRIVATE)
@@ -85,6 +91,10 @@ object AudioLink {
                     nextCheck = now + 300
                     if (am.getStreamVolume(AudioManager.STREAM_MUSIC) > 0) { mute(app); L.i("audio", "phone volume raised: muted again") }
                 }
+                if (hold) {
+                    if (r.recordingState == android.media.AudioRecord.RECORDSTATE_RECORDING) { r.stop(); L.i("audio", "capture paused for the assistant") }
+                    Thread.sleep(50); continue
+                } else if (r.recordingState != android.media.AudioRecord.RECORDSTATE_RECORDING) { r.startRecording(); L.i("audio", "capture back") }
                 val n = r.read(buf, 0, buf.size)
                 if (n > 0) s.sendAudio(SystemClock.elapsedRealtimeNanos() / 1000, buf, 0, n)
                 else if (n < 0) { L.w("audio", "read $n"); break }

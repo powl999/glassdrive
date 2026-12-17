@@ -54,9 +54,30 @@ class TypeService : AccessibilityService() {
         return false
     }
 
+    private fun findClickable(n: AccessibilityNodeInfo, match: (String) -> Boolean, depth: Int): AccessibilityNodeInfo? {
+        val label = listOfNotNull(n.contentDescription?.toString(), n.text?.toString()).joinToString(" ")
+        if (label.isNotBlank() && match(label)) {
+            var c: AccessibilityNodeInfo? = n
+            while (c != null && !c.isClickable) c = c.parent
+            if (c != null) return c
+        }
+        if (depth > 40) return null
+        for (i in 0 until n.childCount) n.getChild(i)?.let { findClickable(it, match, depth + 1)?.let { r -> return r } }
+        return null
+    }
+
     companion object {
         @Volatile private var instance: TypeService? = null
         val ready get() = instance != null
+
+        /** Clicks the first view whose label matches (Claude's voice button). false: not found / service off. */
+        fun click(displayId: Int, match: (String) -> Boolean): Boolean {
+            val s = instance ?: return false
+            return runCatching {
+                s.windowsOnAllDisplays.get(displayId).orEmpty().firstNotNullOfOrNull { w -> w.root?.let { s.findClickable(it, match, 0) } }
+                    ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            }.getOrDefault(false)
+        }
 
         /** Is a view labelled with one of [words] on that display? null: service off (Maps crop). */
         fun hasLabel(displayId: Int, words: Set<String>): Boolean? {

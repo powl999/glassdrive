@@ -42,6 +42,7 @@ internal fun displayFlags(shellOwned: Boolean): Int = DisplayManager.VIRTUAL_DIS
  */
 object MapsHost {
     const val MAPS = "com.google.android.apps.maps"
+    const val CLAUDE = "com.anthropic.claude"
     private const val REQUEST = 4711
     private const val WATCHDOG_MS = 10_000L
 

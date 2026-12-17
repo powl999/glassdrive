@@ -203,7 +203,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         updateRecent()
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         // the assistant: biggest, always in the same place under the thumb
-        col.addView(roundButton(c, R.drawable.gd_mic, mic, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
+        col.addView(roundButton(c, R.drawable.gd_mic, mic, GlassButton.Style.PRIMARY) { assistant() },
             LinearLayout.LayoutParams(c.dp(mic), c.dp(mic)).apply { bottomMargin = gap })
         // the app grid ("launcher"), at the bottom like in Android Auto
         val apps = roundButton(c, R.drawable.gd_grid, small, GlassButton.Style.QUIET) { show(PAGE_APPS) }
@@ -270,7 +270,10 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     /** Opens a phone app on the car screen (next to the map, or full width - setting). */
-    fun openApp(pkg: String) { noteRecent(pkg); show(APP_PREFIX + pkg) }
+    fun openApp(pkg: String) { trace("open app $pkg"); noteRecent(pkg); show(APP_PREFIX + pkg) }
+
+    /** Who opened an app (Paul 17.12.: Melo kommt nach dem Schließen wieder) - class.method of the callers. */
+    private fun trace(what: String) = app.glassdrive.util.L.i("shell", "$what <- ${Throwable().stackTrace.drop(2).take(3).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }}")
 
 
     private fun noteRecent(pkg: String) {
@@ -425,6 +428,27 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     /** Music card beside the map folded away (nav button on the start page, or setting). */
     private var cardHidden = settings.homeCard == "off"
 
+    /** Mic button: the chosen assistant. Claude runs as its voice overlay in the app pane beside the map. */
+    fun assistant() {
+        val claude = app.glassdrive.maps.MapsHost.CLAUDE
+        if (settings.assistant == "claude" && context.packageManager.getLaunchIntentForPackage(claude) != null) {
+            app.glassdrive.audio.AudioLink.hold = true   // the mic must be free (only one capture at a time)
+            if (sideApp == claude) closeSideApp()   // a fresh voice session each time
+            openSideApp(claude)
+            pressVoice(claude, 0)
+        } else CarActions.assistant(context)
+    }
+
+    /** Claude opens on its chat screen: press its voice button (accessibility), retried while it loads. */
+    private fun pressVoice(pkg: String, tries: Int) {
+        if (tries > 16 || sideApp != pkg) return
+        main.postDelayed({
+            val id = app.glassdrive.maps.MapsHost.displayIdOf(pkg)
+            val ok = id != null && app.glassdrive.maps.TypeService.click(id) { l -> l.contains("voice", true) || l.contains("sprach", true) }
+            if (ok) app.glassdrive.util.L.i("shell", "claude voice started") else pressVoice(pkg, tries + 1)
+        }, 600)
+    }
+
     fun goHome() {
         val big = current.takeIf { it.startsWith(APP_PREFIX) }?.removePrefix(APP_PREFIX)
         val side = sideApp
@@ -449,6 +473,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     /** Music card tap: the playing app next to the map (AA split), or GlassDrive's music page. */
     fun openMusicApp() {
+        trace("music app")
         val pkg = MediaHub.now?.pkg
         val launchable = pkg != null && context.packageManager.getLaunchIntentForPackage(pkg) != null
         if (settings.musicTap == "split" && split && launchable) {
@@ -460,6 +485,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     /** [pkg] next to the big map on the start page (split screen). */
     fun openSideApp(pkg: String) {
+        trace("open side app $pkg")
         noteRecent(pkg)
         if (!split || context.packageManager.getLaunchIntentForPackage(pkg) == null) { openApp(pkg); return }
         sideApp = pkg
@@ -470,6 +496,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     /** [pkg] leaves the car screen for good: its display is released and the app belongs to the phone again. */
     fun closeApp(pkg: String) {
+        if (pkg == app.glassdrive.maps.MapsHost.CLAUDE) app.glassdrive.audio.AudioLink.hold = false
         appViews.remove(pkg)?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         pages.remove(APP_PREFIX + pkg)?.let { p -> p.hidden(); content.removeView(p.view) }
         app.glassdrive.maps.MapsHost.releaseApp(pkg)

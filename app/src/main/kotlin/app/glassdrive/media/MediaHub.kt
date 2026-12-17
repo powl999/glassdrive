@@ -30,6 +30,7 @@ import kotlin.concurrent.thread
 object MediaHub {
     /** Sessions that only remote-control another device; never the music on the phone. */
     private val REMOTE_PLAYERS = setOf("org.kde.kdeconnect_tp", "org.kde.kdeconnect")
+    private const val MELO = "in.melo"
 
     data class Track(val title: String, val artist: String, val album: String, val durationMs: Long, val art: Bitmap?, val artKey: String)
     data class QueueEntry(val id: Long, val title: String, val subtitle: String)
@@ -103,7 +104,13 @@ object MediaHub {
         all = list
         val cur = controller?.packageName
         val last = ctx?.let { GdApp.of(it).settings.lastMediaPackage } ?: ""
-        val pick = list.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+        val playing = list.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+        // Melo steers Spotify (Connect): both play the same song. Paul 17.12.: the card goes to the app used
+        // last (phone or car), "wenn ich zuletzt Spotify verwendet habe" -> Spotify, after Melo -> Melo
+        val title = { c: MediaController -> c.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) }
+        val twins = if (playing == null) emptyList() else list.filter { it === playing || (title(it) != null && title(it) == title(playing)) }
+        val pick = (if (twins.size > 1) twins.maxByOrNull { lastUsed(it.packageName) } else null)
+            ?: playing
             ?: list.firstOrNull { it.packageName == cur }
             ?: list.firstOrNull { it.packageName == last }
             ?: list.firstOrNull()
@@ -111,6 +118,20 @@ object MediaHub {
         if (controller?.sessionToken?.token == pick.sessionToken) { refresh(); return }
         use(MediaControllerCompat(ctx!!, MediaSessionCompat.Token.fromToken(pick.sessionToken)))
     }
+
+    /** Last time [pkg] was on screen (phone or car display); usage access granted through Shizuku. */
+    private fun lastUsed(pkg: String): Long {
+        val c = ctx ?: return 0
+        val um = c.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return 0
+        val now = System.currentTimeMillis()
+        val t = runCatching { um.queryAndAggregateUsageStats(now - 7 * 86_400_000L, now)[pkg]?.lastTimeVisible ?: 0L }.getOrDefault(0L)
+        if (t == 0L && !usageAsked) {
+            usageAsked = true
+            kotlin.concurrent.thread(isDaemon = true) { runCatching { app.glassdrive.maps.MapsHost.shellSync("appops set ${c.packageName} GET_USAGE_STATS allow") } }
+        }
+        return t
+    }
+    private var usageAsked = false
 
     private fun use(c: MediaControllerCompat?) {
         controller?.unregisterCallback(cb)
@@ -121,7 +142,7 @@ object MediaHub {
     }
 
     private val cb = object : MediaControllerCompat.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackStateCompat?) = refresh()
+        override fun onPlaybackStateChanged(state: PlaybackStateCompat?) = update(all)   // re-pick (Melo vs Spotify)
         override fun onMetadataChanged(metadata: MediaMetadataCompat?) = refresh()
         override fun onQueueChanged(queue: MutableList<MediaSessionCompat.QueueItem>?) = refresh()
         override fun onShuffleModeChanged(shuffleMode: Int) = refresh()

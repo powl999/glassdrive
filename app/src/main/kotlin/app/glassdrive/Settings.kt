@@ -34,6 +34,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("showDate", true)
         set(v) = p.edit().putBoolean("showDate", v).apply()
 
+    /** Voice assistant on the mic button: google (Google app / Gemini) | claude (Claude voice, beside the map). */
+    var assistant: String
+        get() = p.getString("assistant", "google") ?: "google"
+        set(v) = p.edit().putString("assistant", v).apply()
+
     /** Music card beside the map on the start page: on | off (nav button toggles it too). */
     var homeCard: String
         get() = p.getString("homeCard", "on") ?: "on"

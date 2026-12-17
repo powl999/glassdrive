@@ -1,5 +1,6 @@
 package app.glassdrive.assist
 
+import app.glassdrive.audio.AudioLink
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -98,6 +99,7 @@ object Assist {
             @Suppress("DEPRECATION")
             mgr.registerAudioPlaybackCallback(playbackCallback, main)
         } catch (e: Exception) { L.w("assist", "playback callback", e) }
+        AudioLink.hold = true   // the mic must be free for the assistant
         // 3. Assistent starten. Zuerst das Overlay-Fenster: ohne BAL-Befreiung wird der Start blockiert.
         ensureOverlay(app)
         val tries = listOf(Intent(Intent.ACTION_VOICE_COMMAND), Intent(Intent.ACTION_ASSIST))
@@ -189,6 +191,7 @@ object Assist {
             playbackCb?.let { @Suppress("DEPRECATION") mgr.unregisterAudioPlaybackCallback(it) }
         }
         focusReq = null; playbackCb = null
+        AudioLink.hold = false
         baselineUsages.clear(); assistantTookFocus = false; sawSpeech = false; sawRecording = false
         val was = phase
         phase = Phase.OFF
