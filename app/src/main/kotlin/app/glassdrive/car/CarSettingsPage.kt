@@ -55,6 +55,7 @@ class CarSettingsPage(private val shell: CarShell) : CarPage {
             c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Tippen auf die Musik-Karte" }, lp(Space.XS))
             c.addView(h(Segmented(ctx, listOf("split" to "App neben Karte", "page" to "Musik-Seite"), settings.musicTap) { settings.musicTap = it }))
             c.addView(h(Segmented(ctx, listOf("on" to "Musik startet und stoppt mit dem Radio", "off" to "Aus"), if (app.glassdrive.media.MusicAuto.enabled(ctx)) "on" else "off") { app.glassdrive.media.MusicAuto.setEnabled(ctx, it == "on") }))
+            c.addView(h(Segmented(ctx, listOf("on" to "Ton über GlassDrive (WLAN)", "off" to "Ton über Bluetooth"), if (app.glassdrive.audio.AudioLink.enabled(ctx)) "on" else "off") { app.glassdrive.audio.AudioLink.setEnabled(ctx, it == "on") }))
         }, lp(Space.M))
 
         left.addView(panel("Nachrichten") { c ->

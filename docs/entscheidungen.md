@@ -282,3 +282,6 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Navi-Knopf schließt jede offene App, auch im Vollbild (Paul 17.12.: Melo schloss nicht).
 - Tastatur-Knopf auf der Karte nur bei Google Maps.
 - Snapchat: „Snap“ oder „Chat“ wird angezeigt, auch wenn der Text ausgeblendet ist (NotifyRules.kind, nur die Art, nie Wörter).
+
+## 17.12.2026 – Ton über die Verbindung
+- Musik geht als PCM (48 kHz, Stereo, 20-ms-Stücke, Rahmen AUDIO=12) über den Link, statt über Bluetooth. Aufnahme per Playback-Capture; die Media-Projection erstellt Shizuku-Shell (MANAGE_MEDIA_PROJECTION) ohne Dialog, PROJECT_MEDIA-AppOp + FGS-Typ mediaProjection. Capture liegt vor der Lautstärke: Handy-Musik auf 0, Radio bekommt vollen Ton; Lautstärke wird danach (auch nach Absturz) zurückgesetzt. Radio meldet audio=1 im HELLO. Gemessen K30: 0 Underruns, ~240 ms Latenz. PCM statt AAC: einfacher, ~1,5 Mbit/s sind im WLAN kein Problem.

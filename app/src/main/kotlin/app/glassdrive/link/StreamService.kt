@@ -1,5 +1,6 @@
 package app.glassdrive.link
 
+import app.glassdrive.audio.AudioLink
 import app.glassdrive.media.MusicAuto
 import app.glassdrive.maps.MapsHost
 import android.app.Notification
@@ -53,7 +54,18 @@ class StreamService : Service(), PhoneSession.Listener {
         super.onCreate()
         app = GdApp.of(this)
         instance = this
+        AudioLink.restoreVolume(this)
     }
+
+    /**
+     * Adds the media-projection type to the running foreground service, needed for capturing music
+     * for the radio (AudioCapture). PROJECT_MEDIA is allowed through Shizuku, so no dialog. false: not possible.
+     */
+    fun allowAudioCapture(): Boolean = runCatching {
+        startForeground(NOTIF_ID, notification(getString(R.string.status_connecting)),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        true
+    }.onFailure { L.w("audio", "fgs media projection: ${it.javaClass.simpleName}: ${it.message}") }.getOrDefault(false)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopLink(); stopSelf(); return START_NOT_STICKY }
@@ -87,6 +99,7 @@ class StreamService : Service(), PhoneSession.Listener {
                 Status.set(Status.State.WAITING, e.message ?: e.javaClass.simpleName)
             }
             session = null
+            AudioLink.stop()
             MusicAuto.disconnected(this)
             // Reset backoff if we had a successful connection recently (< 30 s ago)
             // This handles radio restarts: the phone should retry quickly, not wait for long backoff
@@ -257,6 +270,7 @@ class StreamService : Service(), PhoneSession.Listener {
         main.post { CarState.onRadio(radio) }
         Status.set(Status.State.STREAMING, "${s.kind}: ${radio["name"] ?: "Radio"}")
         MusicAuto.connected(this)
+        AudioLink.start(this, s, radio)
         updateNotification(getString(R.string.status_connected, radio["name"] ?: "Radio"))
         main.post { showScreen(s, profile) }
     }
@@ -326,6 +340,7 @@ class StreamService : Service(), PhoneSession.Listener {
 
     private fun stopLink() {
         wanted = false
+        AudioLink.stop()
         radioLock.release()
         session?.close()
         main.removeCallbacks(ticker)

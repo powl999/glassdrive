@@ -41,6 +41,7 @@ class DebugReceiver : BroadcastReceiver() {
                 }
             }
             "stop" -> StreamService.stop(ctx)
+            "audiotest" -> app.glassdrive.audio.AudioCapture.test(ctx)
             "status" -> {
                 val s = app.glassdrive.link.Status.session; val sc = app.glassdrive.link.Status.screen
                 resultData = "state=${app.glassdrive.link.Status.state} enc=${sc?.encodedFrames} sent=${s?.framesSent} dropped=${s?.framesDropped} queue=${s?.queueLength} kbps=${sc?.rate?.kbps} draws=${sc?.draws} display=${sc?.displayId} visible=${app.glassdrive.car.CarState.visible} assist=${app.glassdrive.assist.Assist.phase}"

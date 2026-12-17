@@ -24,12 +24,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- one exact alarm: restart after "Shizuku verbinden" (MapsHost.restartForBinder) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- telephone in the car (PhonePage, CallState) -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- music to the radio over the link (AudioCapture) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
@@ -96,7 +99,7 @@
         <service
             android:name=".link.StreamService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|mediaProjection" />
 
         <service
             android:name=".link.RadioPresenceService"

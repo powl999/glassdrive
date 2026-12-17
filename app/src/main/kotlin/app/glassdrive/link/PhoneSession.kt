@@ -129,6 +129,7 @@ class PhoneSession(
                 val o = queue.pollFirst(200, TimeUnit.MILLISECONDS) ?: continue
                 if (o.video) queuedVideo.decrementAndGet()
                 writer.write(o.type, o.payload)
+                if (o.type == GdWire.AUDIO) queuedAudio.decrementAndGet()
                 if (o.video && o.type == GdWire.VIDEO) {
                     framesSent++; videoBytes += o.payload.size
                     sentMeter.tick(SystemClock.elapsedRealtime())
@@ -159,6 +160,19 @@ class PhoneSession(
         queue.offerLast(Out(GdWire.VIDEO, Video.encode(ptsUs, if (key) GdWire.FLAG_KEY else 0, ack, data, off, len), video = true))
         queuedVideo.incrementAndGet()
         return true
+    }
+
+    private val queuedAudio = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Music for the radio (AudioLink). A backlog over ~0.4 s is dropped: late sound is worse than a gap. */
+    fun sendAudio(ptsUs: Long, pcm: ByteArray, off: Int, len: Int) {
+        if (!open) return
+        if (queuedAudio.get() > 20) {
+            val it = queue.iterator()
+            while (it.hasNext()) { val o = it.next(); if (o.type == GdWire.AUDIO) { it.remove(); queuedAudio.decrementAndGet() } }
+        }
+        queue.offerLast(Out(GdWire.AUDIO, app.glassdrive.core.wire.Audio.encode(ptsUs, pcm, off, len)))
+        queuedAudio.incrementAndGet()
     }
 
     fun sendControl(vararg pairs: Pair<String, Any?>) {
