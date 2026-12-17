@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- one exact alarm: restart after "Shizuku verbinden" (MapsHost.restartForBinder) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- 12f: BAL-Befreiung für den Assistenten-Start aus dem Hintergrund (1px-Overlay, s. docs/assistent.md) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 

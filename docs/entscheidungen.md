@@ -247,3 +247,8 @@ Overlay, Benachrichtigungszugriff, Akku-Whitelist, Shizuku-Server gestartet und 
 Handy-Neustart neu gestartet werden.
 
 **Nachtrag 17.12. (v2.4.0):** Paul: Nachrichten nicht dauernd auf der Startseite, „das eine Fenster reicht“; Medien-Karte „richtig gut“ und links/rechts einstellbar → Seitenspalte hat nur noch eine Karte (Start: große Medien-Karte, Musik/Nachrichten: Karte). Einstellung `mediaSide` (right|left), gilt für alle Seiten, wie die Fahrerseite bei AA.
+
+## 17.12.2026 – Shizuku nach Handy-Neustart
+Shizuku gibt seinen Binder nur Apps, deren uid nach dem Server startet; ein Zweitprozess reicht nicht (getestet).
+Darum: Knopf „Shizuku verbinden“ startet GlassDrive einmal neu (exakter Alarm + killProcess), der Stream kommt mit Karte zurück.
+Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt aus).

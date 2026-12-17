@@ -1,5 +1,6 @@
 package app.glassdrive.maps
 
+import app.glassdrive.link.StreamService
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -69,6 +70,42 @@ object MapsHost {
     fun mapsInstalled(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo(MAPS, 0) }.isSuccess
 
     fun requestPermission() { if (available && !permitted) runCatching { Shizuku.requestPermission(REQUEST) } }
+
+    private var binderWait: Shizuku.OnBinderReceivedListener? = null
+
+    /**
+     * Shizuku hands its binder only to apps whose uid starts after its server (tested 17.12.: a second
+     * process of ours does not count). After a phone reboot Shizuku is started by hand while GlassDrive
+     * already runs, so: restart our whole app once - an exact alarm brings the stream back ~2 s later,
+     * the radio reconnects by itself.
+     */
+    fun restartForBinder(ctx: Context) {
+        log("no Shizuku binder: restarting GlassDrive to get it")
+        val app = ctx.applicationContext
+        val pi = android.app.PendingIntent.getForegroundService(app, 47,
+            android.content.Intent(app, StreamService::class.java)
+                .putExtra(StreamService.EXTRA_REASON, "shizuku restart"),
+            android.app.PendingIntent.FLAG_IMMUTABLE)
+        val am = app.getSystemService(android.app.AlarmManager::class.java)
+        runCatching { am.setExactAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 2_000, pi) }
+            .onFailure { log("restart alarm failed: $it"); return }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+    }
+
+    /** No binder yet: [then] runs once it arrives (Shizuku started or permission granted later). */
+    fun askBinder(ctx: Context, then: () -> Unit) {
+        if (available) { then(); return }
+        binderWait?.let { runCatching { Shizuku.removeBinderReceivedListener(it) } }
+        val l = object : Shizuku.OnBinderReceivedListener {
+            override fun onBinderReceived() {
+                runCatching { Shizuku.removeBinderReceivedListener(this) }
+                if (binderWait === this) binderWait = null
+                then()
+            }
+        }
+        binderWait = l
+        Shizuku.addBinderReceivedListener(l)
+    }
 
     /**
      * Virtual display for [pkg]'s app, created through Shizuku with the shell identity: only shell
