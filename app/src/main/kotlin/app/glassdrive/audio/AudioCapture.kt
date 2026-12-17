@@ -49,7 +49,16 @@ object AudioCapture {
     }.onFailure { L.w("audio", "projection failed: ${(it.cause ?: it).let { c -> "$c @ ${c.stackTrace.take(3).joinToString(" < ")}" }}") }.getOrNull()?.also { projection = it }
 
     @SuppressLint("MissingPermission")
-    fun record(ctx: Context): AudioRecord? {
+    fun record(ctx: Context): AudioRecord? =
+        build(ctx) ?: run {
+            // the projection dies with the foreground service of an earlier session ("could not register
+            // audio policy", Paul 17.12.: "Musik läuft am Handy"): take a fresh one once
+            runCatching { projection?.stop() }; projection = null
+            build(ctx)
+        }
+
+    @SuppressLint("MissingPermission")
+    private fun build(ctx: Context): AudioRecord? {
         val mp = projection(ctx) ?: return null
         return runCatching {
             val cfg = AudioPlaybackCaptureConfiguration.Builder(mp)

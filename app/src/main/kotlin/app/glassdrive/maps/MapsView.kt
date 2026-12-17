@@ -26,6 +26,30 @@ class MapsView(
     private var lastH = 0
     private val main = Handler(Looper.getMainLooper())
 
+    /**
+     * Maps' phone sheet (Explore / You / Contribute) is cropped below the edge, but only while it is
+     * there: with a route preview or navigation the Start and End buttons sit at the bottom (Paul 17.12.:
+     * "kann ich Maps-Navigation nicht mehr starten oder beenden"). Read through TypeService once a second;
+     * without the service the crop stays on.
+     */
+    @Volatile private var sheet = true
+    private val sheetPoll = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow) return
+            val id = MapsHost.displayIdOf(pkg)
+            if (id != null) WORKER_SCAN.execute {
+                val a = TypeService.hasLabel(id, setOf("Explore", "Erkunden"))
+                val b = if (a == true) TypeService.hasLabel(id, setOf("Contribute", "Beitragen")) else a
+                val now = b ?: true
+                main.post { if (now != sheet) { sheet = now; log("maps sheet ${if (now) "shown: crop" else "gone: full height"}"); requestLayout() } }
+            }
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (pkg == MapsHost.MAPS) { main.removeCallbacks(sheetPoll); main.post(sheetPoll) } }
+    override fun onDetachedFromWindow() { main.removeCallbacks(sheetPoll); super.onDetachedFromWindow() }
+
     init {
         addView(surfaceView, LayoutParams(-1, -1))
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
@@ -62,7 +86,7 @@ class MapsView(
      */
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t
-        val crop = if (pkg == MapsHost.MAPS) SHEET_DP * (if (w < 500) 160 else 170) / 160 else 0
+        val crop = if (pkg == MapsHost.MAPS && sheet) SHEET_DP * (if (w < 500) 160 else 170) / 160 else 0
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             val ch = if (c === surfaceView) h + crop else h
@@ -76,6 +100,7 @@ class MapsView(
 
     companion object {
         private const val SHEET_DP = 128
+        private val WORKER_SCAN = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "map-sheet").apply { isDaemon = true } }
         private val WORKER = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "map-attach").apply { isDaemon = true } }
     }
 }

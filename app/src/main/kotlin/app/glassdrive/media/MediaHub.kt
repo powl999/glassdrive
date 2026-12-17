@@ -198,9 +198,22 @@ object MediaHub {
 
     private val tc get() = controller?.transportControls
 
-    fun playPause() { val n = now ?: return; if (n.playing) tc?.pause() else tc?.play() }
-    fun next() { tc?.skipToNext() }
-    fun prev() { tc?.skipToPrevious() }
+    // Melo 1.6 (media3) ignores transportControls.pause() but follows media buttons (Paul 17.12.:
+    // "Musik-Karte kann nicht pausieren"): media button on that session first, controls as fallback
+    private fun key(code: Int): Boolean {
+        val c = controller ?: return false
+        val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)
+        val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code)
+        return runCatching { c.dispatchMediaButtonEvent(down) && c.dispatchMediaButtonEvent(up) }.getOrDefault(false)
+    }
+
+    fun playPause() {
+        val n = now ?: return
+        if (n.playing) { if (!key(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)) tc?.pause() }
+        else { if (!key(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)) tc?.play() }
+    }
+    fun next() { if (!key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)) tc?.skipToNext() }
+    fun prev() { if (!key(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)) tc?.skipToPrevious() }
     fun seek(ms: Long) { tc?.seekTo(ms) }
     fun skipTo(id: Long) { tc?.skipToQueueItem(id) }
 

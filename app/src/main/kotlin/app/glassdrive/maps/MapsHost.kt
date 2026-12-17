@@ -268,6 +268,8 @@ object MapsHost {
 
     fun detach(pkg: String) { displays[pkg]?.surface = null; detached.add(pkg) }
 
+    fun displayIdOf(pkg: String): Int? = displays[pkg]?.display?.displayId
+
     /** Starts [pkg] on its car display; Maps with [dest] goes straight into navigation. */
     fun launch(ctx: Context, pkg: String, dest: String?) {
         val id = displays[pkg]?.display?.displayId ?: return

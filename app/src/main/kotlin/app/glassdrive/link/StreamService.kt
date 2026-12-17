@@ -1,6 +1,7 @@
 package app.glassdrive.link
 
 import app.glassdrive.audio.AudioLink
+import app.glassdrive.audio.PhoneMic
 import app.glassdrive.media.MusicAuto
 import app.glassdrive.maps.MapsHost
 import android.app.Notification
@@ -100,6 +101,7 @@ class StreamService : Service(), PhoneSession.Listener {
             }
             session = null
             AudioLink.stop(this, keepMuted = true)
+            PhoneMic.off()
             MusicAuto.disconnected(this)
             // Reset backoff if we had a successful connection recently (< 30 s ago)
             // This handles radio restarts: the phone should retry quickly, not wait for long backoff
@@ -270,6 +272,7 @@ class StreamService : Service(), PhoneSession.Listener {
         main.post { CarState.onRadio(radio) }
         Status.set(Status.State.STREAMING, "${s.kind}: ${radio["name"] ?: "Radio"}")
         AudioLink.start(this, s, radio)
+        PhoneMic.on()
         MusicAuto.connected(this)
         updateNotification(getString(R.string.status_connected, radio["name"] ?: "Radio"))
         main.post { showScreen(s, profile) }
@@ -341,6 +344,7 @@ class StreamService : Service(), PhoneSession.Listener {
     private fun stopLink() {
         wanted = false
         AudioLink.stop(this)
+        PhoneMic.off()
         radioLock.release()
         session?.close()
         main.removeCallbacks(ticker)

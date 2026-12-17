@@ -47,9 +47,22 @@ class TypeService : AccessibilityService() {
         return null
     }
 
+    private fun hasLabel(n: AccessibilityNodeInfo, words: Set<String>, depth: Int): Boolean {
+        if ((n.text?.toString() ?: n.contentDescription?.toString())?.trim() in words) return true
+        if (depth > 40) return false
+        for (i in 0 until n.childCount) n.getChild(i)?.let { if (hasLabel(it, words, depth + 1)) return true }
+        return false
+    }
+
     companion object {
         @Volatile private var instance: TypeService? = null
         val ready get() = instance != null
+
+        /** Is a view labelled with one of [words] on that display? null: service off (Maps crop). */
+        fun hasLabel(displayId: Int, words: Set<String>): Boolean? {
+            val s = instance ?: return null
+            return runCatching { s.windowsOnAllDisplays.get(displayId).orEmpty().any { w -> w.root?.let { s.hasLabel(it, words, 0) } == true } }.getOrNull()
+        }
 
         /** false: service off or no text field on that display. */
         fun type(displayId: Int, text: String): Boolean =

@@ -636,7 +636,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         slot.addView(v, LayoutParams(-1, -1))
         // keyboard for the map app's search field (Paul 17.12.: "ich brauche ein Keyboard")
         if (v is app.glassdrive.maps.MapsView && settings.navApp == app.glassdrive.maps.MapsHost.MAPS) slot.addView(roundButton(context, R.drawable.gd_keyboard, Tokens.Touch.MIN, GlassButton.Style.SECONDARY) { typeInto(settings.navApp) },
-            LayoutParams(context.dp(Tokens.Touch.MIN), context.dp(Tokens.Touch.MIN), Gravity.BOTTOM or Gravity.START).apply { setMargins(context.dp(Space.M), 0, 0, context.dp(Space.M)) })
+            LayoutParams(context.dp(Tokens.Touch.MIN), context.dp(Tokens.Touch.MIN), Gravity.TOP or Gravity.END).apply { setMargins(0, context.dp(72), context.dp(Space.S), 0) })   // not over Maps' Start button
     }
 
     private fun releaseMap() {
