@@ -78,7 +78,7 @@ class DongleService : Service() {
         startForeground(1, notification(guard ?: "Verbinde mit dem Dongle …"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (!running) {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK, "GlassDrive:dongle").apply { acquire() }
+                PowerManager.PARTIAL_WAKE_LOCK, "GlassDrive:dongle").apply { setReferenceCounted(false) }   // held only while the car is connected (battery at home)
             CarAudio.restorePhone(this)   // after a crash mid-drive
             running = true
             Status.set(Status.State.CONNECTING, "Dongle (AAP)")
@@ -122,6 +122,7 @@ class DongleService : Service() {
                     val bt = device.createRfcommSocketToServiceRecord(uuid)
                     runCatching { adapter.cancelDiscovery() }   // needs BLUETOOTH_SCAN; we never scan, so optional
                     bt.connect()
+                    wakeLock?.acquire(4 * 3_600_000L)
                     L.i("dongle", "RFCOMM connected: ${device.name} ${device.address}")
                     Status.set(Status.State.HANDSHAKE, "Dongle: ${device.name ?: "Auto"}")
                     bt.use { bootstrap(WirelessBootstrap.Channel(it.inputStream, it.outputStream), it.inputStream, device.name ?: "") }
@@ -130,6 +131,7 @@ class DongleService : Service() {
                     if (running) L.w("dongle", "${device.name}: ${e.message ?: e}")
                 } finally {
                     releaseWifi()
+                    wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
                 }
             }
             // back off while the head unit keeps dropping us, so the phone is not reconnecting nonstop
