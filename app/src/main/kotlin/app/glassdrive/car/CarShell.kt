@@ -350,9 +350,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             mapView = navViews.remove(pkg)
             updateRailNav()
         }
-        if (sideApp != null) closeSideApp()
-        // Paul 17.12.: the second nav button closes an open (full screen) app like the X does
-        if (current.startsWith(APP_PREFIX)) { val open = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(open) }
+        // Paul 17.12.: the second nav button closes everything open like the first one
+        goHome()
         if (current == PAGE_HOME) { layoutSide(); pages[PAGE_HOME]?.shown() } else show(PAGE_HOME)
     }
 
@@ -426,13 +425,23 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     /** Music card beside the map folded away (nav button on the start page, or setting). */
     private var cardHidden = settings.homeCard == "off"
 
+    fun goHome() {
+        val big = current.takeIf { it.startsWith(APP_PREFIX) }?.removePrefix(APP_PREFIX)
+        val side = sideApp
+        sideApp = null
+        if (settings.homeCard == "on") cardHidden = false
+        if (current != PAGE_HOME) show(PAGE_HOME) else layoutSide()
+        big?.let { closeApp(it) }
+        side?.takeIf { it != big }?.let { closeApp(it) }
+    }
+
     private fun railTap(id: String) {
+        app.glassdrive.util.L.i("shell", "rail tap $id on $current side=$sideApp")
         when {
-            // Paul 17.12.: an app beside the map goes away when the map (Maps / Blitzer.de) is tapped
-            id == PAGE_HOME && current.startsWith(APP_PREFIX) -> { val p = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(p) }
-            id == PAGE_HOME && sideApp != null -> { if (current != PAGE_HOME) show(PAGE_HOME); closeSideApp() }
-            // Paul 17.12.: the music card never goes away from the nav button, only an app does
-            id == PAGE_HOME && current == PAGE_HOME -> { if (cardHidden && settings.homeCard == "on") { cardHidden = false; layoutSide() } }
+            // Paul 17.12.: the nav button (Maps / Blitzer.de) always goes back to map + music card: every
+            // open app (big page and the one beside the map, which used to come back behind a big one),
+            // grid, settings, messages close; the music card stays
+            id == PAGE_HOME -> goHome()
             id == PAGE_MUSIC && MediaHub.now?.pkg != null -> openMusicApp()
             else -> show(id)
         }
@@ -519,6 +528,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(Space.S), context.dp(2), context.dp(Space.XS), context.dp(2))
         }
+        // back inside the app (Paul 17.12.: "Back-Button oben in die Leiste"); its last screen closes it
+        head.addView(roundButton(context, R.drawable.gd_chevron_left, 32, GlassButton.Style.QUIET) { app.glassdrive.maps.MapsHost.back(pkg) { onClose() } },
+            LinearLayout.LayoutParams(context.dp(32), context.dp(32)).apply { rightMargin = context.dp(Space.XS) })
         runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let { d ->
             head.addView(android.widget.ImageView(context).apply { setImageDrawable(d) },
                 LinearLayout.LayoutParams(context.dp(Tokens.IconSize.S), context.dp(Tokens.IconSize.S)).apply { rightMargin = context.dp(Space.XS) })

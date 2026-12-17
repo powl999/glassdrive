@@ -63,7 +63,7 @@ class HomePage(private val shell: CarShell) : CarPage {
         unobserve = settings.observe { k -> if (k == "favorites" || k == "hidden" || k.startsWith("icon.")) rebuild() }
     }
 
-    override fun hidden() { unobserve?.invoke(); unobserve = null }
+    override fun hidden() { unobserve?.invoke(); unobserve = null; filter = null; everything = false }
 
     override fun back(): Boolean { if (filter != null || everything) { filter = null; everything = false; rebuild(); return true }; return false }
 
