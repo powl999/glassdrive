@@ -278,3 +278,6 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Tastatur für Apps: Gboard erscheint auf den Auto-Displays nicht, rohe Tasten erreichen Textfelder nicht. Eigene Tastatur + Bedienungshilfe TypeService (ACTION_SET_TEXT + IME_ENTER), liest nichts mit. Paul schaltet sie in den Bedienungshilfen selbst ein.
 - App am Handy öffnen: Shizuku-logcat-Wächter auf ActivityTaskManager START; Start durch Fremd-UID bei entsperrtem Handy gibt die App ans Handy zurück.
 - Anrufleiste: PhoneStateListener stark referenziert (Telephony hält ihn nur schwach) + Status-Abfrage jede Sekunde.
+- Musik startet mit dem Radio (letzte App, Medientaste PLAY / playFrom) und pausiert 6 s nach Verbindungsende (Medientaste PAUSE über AudioManager, weil die eigene Media-Verbindung dann schon zu ist). Nur nach echter Sitzung, Schalter in den Einstellungen.
+- Navi-Knopf schließt jede offene App, auch im Vollbild (Paul 17.12.: Melo schloss nicht).
+- Tastatur-Knopf auf der Karte nur bei Google Maps.

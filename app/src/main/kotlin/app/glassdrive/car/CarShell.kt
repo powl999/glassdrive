@@ -377,7 +377,6 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
      *  button opens the playing app like the music card does. */
     private fun railTap(id: String) {
         when {
-            id == PAGE_HOME && current.startsWith(APP_PREFIX) && appFull -> { appFull = false; layoutSide() }
             // Paul 17.12.: an app beside the map goes away when the map (Maps / Blitzer.de) is tapped
             id == PAGE_HOME && current.startsWith(APP_PREFIX) -> { val p = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(p) }
             id == PAGE_HOME && sideApp != null -> { if (current != PAGE_HOME) show(PAGE_HOME); closeSideApp() }

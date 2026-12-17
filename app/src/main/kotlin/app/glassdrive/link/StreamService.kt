@@ -1,5 +1,6 @@
 package app.glassdrive.link
 
+import app.glassdrive.media.MusicAuto
 import app.glassdrive.maps.MapsHost
 import android.app.Notification
 import android.app.NotificationChannel
@@ -86,6 +87,7 @@ class StreamService : Service(), PhoneSession.Listener {
                 Status.set(Status.State.WAITING, e.message ?: e.javaClass.simpleName)
             }
             session = null
+            MusicAuto.disconnected(this)
             // Reset backoff if we had a successful connection recently (< 30 s ago)
             // This handles radio restarts: the phone should retry quickly, not wait for long backoff
             if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt < 30_000) {
@@ -254,6 +256,7 @@ class StreamService : Service(), PhoneSession.Listener {
         if (s.kind != "USB" && s.kind != "adb") radioLock.hold()
         main.post { CarState.onRadio(radio) }
         Status.set(Status.State.STREAMING, "${s.kind}: ${radio["name"] ?: "Radio"}")
+        MusicAuto.connected(this)
         updateNotification(getString(R.string.status_connected, radio["name"] ?: "Radio"))
         main.post { showScreen(s, profile) }
     }
