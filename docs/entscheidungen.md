@@ -245,3 +245,5 @@ läuft live im Auto-Bild.
 Overlay, Benachrichtigungszugriff, Akku-Whitelist, Shizuku-Server gestartet und GlassDrive in
 `shizuku.json` freigegeben (Backup `/data/local/tmp/shizuku.json.bak`). Shizuku muss nach
 Handy-Neustart neu gestartet werden.
+
+**Nachtrag 17.12. (v2.4.0):** Paul: Nachrichten nicht dauernd auf der Startseite, „das eine Fenster reicht“; Medien-Karte „richtig gut“ und links/rechts einstellbar → Seitenspalte hat nur noch eine Karte (Start: große Medien-Karte, Musik/Nachrichten: Karte). Einstellung `mediaSide` (right|left), gilt für alle Seiten, wie die Fahrerseite bei AA.
