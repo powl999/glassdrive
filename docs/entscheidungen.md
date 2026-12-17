@@ -258,6 +258,6 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Musik-Karte antippen = Splitscreen: App links/rechts, Karte daneben (je 50 %).
 - Raster, Nachrichten, Einstellungen, Apps schieben die Karte nur zur Seite (wie AA).
 - App schließen / Stream-Ende geben das Display frei, sonst lässt sich die App am Handy nicht mehr öffnen (getestet).
-- Blitzer-Apps bleiben ausgeschlossen (StVO §23 1c, Projektregel).
+- Blitzer-Apps zuerst ausgeschlossen, dann auf Pauls Ansage wieder erlaubt (Blitzer.de läuft auch nativ in Android Auto).
 - KDE Connect (PC-Fernsteuerung) zählt nicht als Musikquelle.
 - Wi-Fi-Direct-Gruppe wird verlassen, wenn WLAN gewinnt: Ping 91 → 33 ms, Ziehen 243 → 88 ms.

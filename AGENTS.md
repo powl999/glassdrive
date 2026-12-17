@@ -26,10 +26,10 @@ Owner-Prioritäten (alle laufen dauerhaft weiter):
 2. **Bugs** — finden und beheben; jeder Fix hinterlässt einen lauffähigen Check.
 3. **Design UND Funktionen** — ausdrücklich SEHR wichtig, kein optionales Extra.
 
-**Nicht bauen:** Blitzer-Warnung (für Fahrer in DE verboten), Video-/Spiel-
-anzeigen während der Fahrt, Cloud-Dienste oder Daten weiter als Handy ↔ Radio,
-Fremd-Apps auf dem VirtualDisplay (nur Machbarkeit in `docs/fremd-apps.md`,
-Bau nur nach Ansage von Paul).
+**Nicht bauen:** eigene Video-/Spielanzeigen während der Fahrt, Cloud-Dienste
+oder Daten weiter als Handy ↔ Radio. Fremd-Apps auf dem VirtualDisplay sind seit
+17.12. gewollt (AppPage), Blitzer-Apps eingeschlossen (Paul 17.12.: Blitzer.de
+läuft auch nativ in Android Auto, Regel gestrichen).
 
 ## Repos
 
