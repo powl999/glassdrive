@@ -74,6 +74,11 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putString(K_NAV_APP, v).apply()
 
     /** Apps last opened on the car screen, newest first (rail, Paul 17.12.). */
+    /** The nav app used before [navApp] (rail swap button). */
+    var prevNavApp: String
+        get() = p.getString("prevNavApp", "") ?: ""
+        set(v) = p.edit().putString("prevNavApp", v).apply()
+
     var recentApps: List<String>
         get() = p.getString(K_RECENT_APPS, "")!!.split(",").filter { it.isNotBlank() }
         set(v) = p.edit().putString(K_RECENT_APPS, v.joinToString(",")).apply()

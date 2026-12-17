@@ -310,6 +310,8 @@ object MapsHost {
      * once the app is resumed again. One `dumpsys` per tick, so the tick is slow on purpose.
      */
     fun ensureRunning(ctx: Context, pkg: String) {
+        // swapped out (nav app kept for a fast swap back): no surface, STOPPED is expected
+        if (pkg in detached) return
         val id = displays[pkg]?.display?.displayId ?: return
         // First `state=` line after the package's task line: RESUMED/PAUSED is fine, STOPPED or absent is black.
         shell("dumpsys activity activities | awk -v d=\"Display #$id \" 'index(\$0,d)==1{f=1;next} f&&/^Display #/{f=0} f&&/$pkg/{p=1} f&&p&&/state=/{print; exit}'") { out ->

@@ -272,3 +272,5 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Google Maps startet im Fahrmodus (google.navigation free=1): keine Handy-Oberfläche.
 - Leiste: Navi, Telefon, Nachrichten fest; darunter laufende Musik-App + zuletzt genutzte Apps (so viele wie passen, max 5); Musik-Knopf entfällt.
 - Einheitliche Dichte: Apps 150 dpi, Navi 160/170.
+- Navi-Tausch: zweite Navi-App als Knopf unter dem Navi-Knopf; weggetauschte Navi-App läuft weiter (kein Watchdog-Neustart), Rücktausch < 1,5 s.
+- Tipp auf den Navi-Knopf schließt eine App neben der Karte; Musik-App nicht mehr in der Leiste (dafür gibt es die Musik-Karte).

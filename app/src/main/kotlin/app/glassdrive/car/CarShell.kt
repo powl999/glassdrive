@@ -83,6 +83,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private var recentSize = Tokens.Touch.MAIN
     private var recentGap = 0
     private val recentButtons = HashMap<String, GlassButton>()
+    private var navAlt: GlassButton? = null
 
     init {
         addView(backdrop, LayoutParams(-1, -1))
@@ -154,6 +155,11 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             holder.addView(b, LayoutParams(c.dp(big), c.dp(big), Gravity.CENTER))
             if (id == PAGE_MESSAGES) holder.addView(messagesBadge.apply { count(0) }, LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
             col.addView(holder, LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
+            if (id == PAGE_HOME) {
+                val alt = roundButton(c, R.drawable.gd_nav, 40, GlassButton.Style.QUIET) { settings.prevNavApp.takeIf { it.isNotEmpty() }?.let { setNavApp(it) } }
+                navAlt = alt
+                col.addView(alt, LinearLayout.LayoutParams(c.dp(40), c.dp(40)).apply { bottomMargin = gap })
+            }
         }
         // apps last used in GlassDrive, newest on top (Paul 17.12.: "so 5 Stück")
         // like AA: the playing music app and the apps used last sit under the fixed buttons, as many as fit
@@ -161,7 +167,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         recentBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         recentSize = big; recentGap = gap
         val hDp = dm.heightPixels / dm.density
-        val fixedDp = (if (short) 12 else 32) + 26 + 3 * (big + gap / dm.density) + 12 + big + 2 * Tokens.Touch.MIN + 16
+        val fixedDp = (if (short) 12 else 32) + 26 + 3 * (big + gap / dm.density) + 40 + gap / dm.density + 12 + big + 2 * Tokens.Touch.MIN + 16
         recentMax = ((hDp - fixedDp) / (big + gap / dm.density)).toInt().coerceIn(1, 5)
         col.addView(recentBox, LinearLayout.LayoutParams(-2, -2))
         updateRecent()
@@ -229,8 +235,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         box.removeAllViews(); recentButtons.clear()
         val pm = context.packageManager
         val s = context.dp(recentSize)
-        val playing = MediaHub.now?.pkg
-        val list = (listOfNotNull(playing) + settings.recentApps).distinct()
+        // only apps opened in GlassDrive; the playing music app has its card (Paul 17.12.)
+        val list = settings.recentApps.distinct()
             .filter { !NavApps.isNav(context, it) && pm.getLaunchIntentForPackage(it) != null }.take(recentMax)
         for (pkg in list) {
             val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull() ?: continue
@@ -283,21 +289,30 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     /** Swaps the navigation app in the map's place; the old one gets its display released. */
+    /** Nav app views kept alive while swapped out: swapping back is instant (Paul 17.12.: "schneller tauschen"). */
+    private val navViews = HashMap<String, View>()
+
     fun setNavApp(pkg: String) {
         val old = settings.navApp
         if (pkg != old) {
             settings.navApp = pkg
-            mapView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
-            mapView = null
-            app.glassdrive.maps.MapsHost.releaseApp(old)
+            settings.prevNavApp = old
+            mapView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); navViews[old] = it }
+            mapView = navViews.remove(pkg)
             updateRailNav()
         }
+        if (sideApp != null) closeSideApp()
         if (current == PAGE_HOME) { layoutSide(); pages[PAGE_HOME]?.shown() } else show(PAGE_HOME)
     }
 
     private fun updateRailNav() {
-        runCatching { context.packageManager.getApplicationIcon(settings.navApp) }.getOrNull()
+        val pm = context.packageManager
+        runCatching { pm.getApplicationIcon(settings.navApp) }.getOrNull()
             ?.let { railButtons[PAGE_HOME]?.setAppIcon(it) }
+        // the other nav app right under it: one tap swaps Maps <-> Blitzer.de
+        val alt = settings.prevNavApp.takeIf { it.isNotEmpty() && it != settings.navApp }
+        val icon = alt?.let { runCatching { pm.getApplicationIcon(it) }.getOrNull() }
+        navAlt?.let { b -> if (icon != null) { b.setAppIcon(icon); b.visibility = VISIBLE } else b.visibility = GONE }
     }
 
     fun back(): Boolean {
@@ -360,6 +375,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private fun railTap(id: String) {
         when {
             id == PAGE_HOME && current.startsWith(APP_PREFIX) && appFull -> { appFull = false; layoutSide() }
+            // Paul 17.12.: an app beside the map goes away when the map (Maps / Blitzer.de) is tapped
+            id == PAGE_HOME && current.startsWith(APP_PREFIX) -> { val p = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(p) }
+            id == PAGE_HOME && sideApp != null -> { if (current != PAGE_HOME) show(PAGE_HOME); closeSideApp() }
             id == PAGE_MUSIC && MediaHub.now?.pkg != null -> openMusicApp()
             else -> show(id)
         }
