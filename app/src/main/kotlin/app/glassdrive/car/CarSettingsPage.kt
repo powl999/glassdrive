@@ -77,8 +77,6 @@ class CarSettingsPage(private val shell: CarShell) : CarPage {
             c.addView(h(Segmented(ctx, listOf("big" to "Groß", "small" to "Klein"), if (settings.clockBig) "big" else "small") { settings.clockBig = it == "big" }), lp(Space.S))
             c.addView(ListRow(ctx, R.drawable.gd_sun, "Wetter unter der Uhr", null, Toggle(ctx, settings.showWeather) { settings.showWeather = it }))
             c.addView(ListRow(ctx, R.drawable.gd_clock, "Datum unter der Uhr", null, Toggle(ctx, settings.showDate) { settings.showDate = it }), lp(Space.M))
-            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Sprachassistent (Mikro-Knopf)" }, lp(Space.XS))
-            c.addView(h(Segmented(ctx, listOf("google" to "Google / Gemini", "claude" to "Claude"), settings.assistant) { settings.assistant = it }), lp(Space.M))
             c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Musik-Karte auf der Startseite" }, lp(Space.XS))
             c.addView(h(Segmented(ctx, listOf("on" to "Neben der Karte", "off" to "Nur Karte"), settings.homeCard) { settings.homeCard = it }))
         }, lp(Space.M))

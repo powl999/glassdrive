@@ -18,6 +18,7 @@ import app.glassdrive.core.design.Tokens.Space
 import app.glassdrive.core.wire.GdWire
 import app.glassdrive.media.MediaHub
 import app.glassdrive.notify.NotifyHub
+import app.glassdrive.ui.pressable
 import app.glassdrive.ui.Backdrop
 import app.glassdrive.ui.Badge
 import app.glassdrive.ui.GlassButton
@@ -203,7 +204,10 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         updateRecent()
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         // the assistant: biggest, always in the same place under the thumb
-        col.addView(roundButton(c, R.drawable.gd_mic, mic, GlassButton.Style.PRIMARY) { assistant() },
+        col.addView(roundButton(c, R.drawable.gd_mic, mic, GlassButton.Style.PRIMARY) { assistant() }.apply {
+            // Paul 17.12.: "mal das, mal das" - long press starts the other assistant
+            pressable(glass, onLongClick = { assistant(other = true) }) { assistant() }
+        },
             LinearLayout.LayoutParams(c.dp(mic), c.dp(mic)).apply { bottomMargin = gap })
         // the app grid ("launcher"), at the bottom like in Android Auto
         val apps = roundButton(c, R.drawable.gd_grid, small, GlassButton.Style.QUIET) { show(PAGE_APPS) }
@@ -429,14 +433,20 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private var cardHidden = settings.homeCard == "off"
 
     /** Mic button: the chosen assistant. Claude runs as its voice overlay in the app pane beside the map. */
-    fun assistant() {
+    fun assistant(other: Boolean = false) {
         val claude = app.glassdrive.maps.MapsHost.CLAUDE
-        if (settings.assistant == "claude" && context.packageManager.getLaunchIntentForPackage(claude) != null) {
+        // Paul 17.12.: short press Google / Gemini, long press Claude
+        val useClaude = other
+        if (useClaude && context.packageManager.getLaunchIntentForPackage(claude) != null) {
             app.glassdrive.audio.AudioLink.hold = true   // the mic must be free (only one capture at a time)
             if (sideApp == claude) closeSideApp()   // a fresh voice session each time
             openSideApp(claude)
             pressVoice(claude, 0)
-        } else CarActions.assistant(context)
+        } else {
+            if (sideApp == claude) closeSideApp()
+            CarActions.assistant(context)
+        }
+        hint(if (useClaude) "Claude hört zu" else "Google hört zu", R.drawable.gd_mic)
     }
 
     /** Claude opens on its chat screen: press its voice button (accessibility), retried while it loads. */

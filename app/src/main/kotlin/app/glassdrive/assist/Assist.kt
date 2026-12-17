@@ -102,7 +102,9 @@ object Assist {
         AudioLink.hold = true   // the mic must be free for the assistant
         // 3. Assistent starten. Zuerst das Overlay-Fenster: ohne BAL-Befreiung wird der Start blockiert.
         ensureOverlay(app)
-        val tries = listOf(Intent(Intent.ACTION_VOICE_COMMAND), Intent(Intent.ACTION_ASSIST))
+        // Google app's VOICE_ASSIST entry (Gemini) records; VOICE_COMMAND opens the old hands-free screen,
+        // which closes again without listening (17.12., A059P)
+        val tries = listOf(Intent("android.intent.action.VOICE_ASSIST").setPackage("com.google.android.googlequicksearchbox"), Intent(Intent.ACTION_VOICE_COMMAND), Intent(Intent.ACTION_ASSIST))
         var started = false
         for (i in tries) {
             try {
