@@ -296,3 +296,4 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Navi-Knopf auf der Startseite klappt die Musikkarte weg (Karte volle Breite) und wieder her. Paul hatte die Karte für das noch offene Melo gehalten.
 - Neu unter „Aussehen“: Akzentfarbe (6), Uhr groß/klein, Wetter und Datum an/aus, Musikkarte auf der Startseite an/aus.
 - 2.9.3: Navi-Knopf klappt die Musikkarte doch nicht mehr weg (Paul: „die Music Card soll nicht verschwinden, nur eine Vollbild-App“). Er schließt nur offene Apps; eine weggeklappte Karte kommt damit zurück.
+- 2.9.4: Seitenleiste kleiner (48/52/44 dp statt 64/56; bewusst unter der 56-dp-Regel, Paul: „Icons sehr groß“), dadurch 3–4 zuletzt genutzte Apps statt 1. Der zweite Navi-Knopf schließt eine offene App wie das X.

@@ -155,8 +155,11 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         // short radios (480 dp): smaller buttons and gaps, so all eight fit (Paul 17.12.: phone button added)
         val dm = c.resources.displayMetrics
         val short = dm.heightPixels / dm.density < 560
-        val big = if (short) Tokens.Touch.MIN else Tokens.Touch.MAIN
-        val gap = c.dp(if (short) Space.XS else Space.S)
+        // Paul 17.12.: "die Seitenleisten-Icons sind sehr groß" - smaller than the 56 dp rule, AA-like
+        val big = if (short) 44 else 48
+        val mic = if (short) 48 else 52
+        val small = if (short) 40 else 44
+        val gap = c.dp(Space.XS)
         val col = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, c.dp(if (short) Space.XS else Space.M), 0, c.dp(if (short) Space.XS else Space.M))
@@ -182,33 +185,34 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             if (id == PAGE_MESSAGES) holder.addView(messagesBadge.apply { count(0) }, LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
             col.addView(holder, LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
             if (id == PAGE_HOME) {
-                val alt = roundButton(c, R.drawable.gd_nav, 40, GlassButton.Style.QUIET) { settings.prevNavApp.takeIf { it.isNotEmpty() }?.let { setNavApp(it) } }
+                val alt = roundButton(c, R.drawable.gd_nav, 36, GlassButton.Style.QUIET) { settings.prevNavApp.takeIf { it.isNotEmpty() }?.let { setNavApp(it) } }
                 navAlt = alt
-                col.addView(alt, LinearLayout.LayoutParams(c.dp(40), c.dp(40)).apply { bottomMargin = gap })
+                col.addView(alt, LinearLayout.LayoutParams(c.dp(36), c.dp(36)).apply { bottomMargin = gap })
             }
         }
         // apps last used in GlassDrive, newest on top (Paul 17.12.: "so 5 Stück")
         // like AA: the playing music app and the apps used last sit under the fixed buttons, as many as fit
         col.addView(View(c).apply { setBackgroundColor(Theme.palette(c).divider) }, LinearLayout.LayoutParams(c.dp(28), c.dp(1)).apply { bottomMargin = gap })
         recentBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        recentSize = big; recentGap = gap
+        recentSize = small; recentGap = gap
         val hDp = dm.heightPixels / dm.density
-        val fixedDp = (if (short) 12 else 32) + 26 + 34 + 3 * (big + gap / dm.density) + 40 + gap / dm.density + 12 + big + 2 * Tokens.Touch.MIN + 16
-        recentMax = ((hDp - fixedDp) / (big + gap / dm.density)).toInt().coerceIn(1, 5)
+        val g = gap / dm.density
+        val fixedDp = (if (short) 12 else 32) + 26 + 34 + 3 * (big + g) + 36 + g + 12 + mic + g + 2 * small + 16
+        recentMax = ((hDp - fixedDp) / (small + g)).toInt().coerceIn(1, 5)
         col.addView(recentBox, LinearLayout.LayoutParams(-2, -2))
         updateRecent()
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         // the assistant: biggest, always in the same place under the thumb
-        col.addView(roundButton(c, R.drawable.gd_mic, big, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
-            LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
+        col.addView(roundButton(c, R.drawable.gd_mic, mic, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
+            LinearLayout.LayoutParams(c.dp(mic), c.dp(mic)).apply { bottomMargin = gap })
         // the app grid ("launcher"), at the bottom like in Android Auto
-        val apps = roundButton(c, R.drawable.gd_grid, Tokens.Touch.MIN, GlassButton.Style.QUIET) { show(PAGE_APPS) }
+        val apps = roundButton(c, R.drawable.gd_grid, small, GlassButton.Style.QUIET) { show(PAGE_APPS) }
         railButtons[PAGE_APPS] = apps
-        col.addView(apps, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)).apply { bottomMargin = c.dp(Space.XS) })
+        col.addView(apps, LinearLayout.LayoutParams(c.dp(small), c.dp(small)).apply { bottomMargin = c.dp(Space.XS) })
         // back to the radio's own launcher (NeoKit: speed, apps, sound) - AA's "exit" button
-        col.addView(roundButton(c, R.drawable.gd_radio, Tokens.Touch.MIN, GlassButton.Style.QUIET) {
+        col.addView(roundButton(c, R.drawable.gd_radio, small, GlassButton.Style.QUIET) {
             app.glassdrive.link.Status.session?.sendControl("t" to "radioHome")
-        }, LinearLayout.LayoutParams(c.dp(Tokens.Touch.MIN), c.dp(Tokens.Touch.MIN)))
+        }, LinearLayout.LayoutParams(c.dp(small), c.dp(small)))
         // like Android Auto: the rail sits on the background, no card around it; the map button wears
         // the real icon of the navigation app (Maps, Blitzer.de ...)
         updateRailNav()
@@ -347,6 +351,8 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             updateRailNav()
         }
         if (sideApp != null) closeSideApp()
+        // Paul 17.12.: the second nav button closes an open (full screen) app like the X does
+        if (current.startsWith(APP_PREFIX)) { val open = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(open) }
         if (current == PAGE_HOME) { layoutSide(); pages[PAGE_HOME]?.shown() } else show(PAGE_HOME)
     }
 
