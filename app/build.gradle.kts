@@ -45,6 +45,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // AAP protocol layer for the dongle mode: same pure Kotlin/JVM module as v1
+    implementation(project(":protocol"))
     // MediaControllerCompat: shuffle/repeat of other apps' sessions (the platform API has no getters for them)
     implementation("androidx.media:media:1.7.0")
     // Shizuku + hidden-API bypass for hosting foreign apps (Maps) on a trusted VirtualDisplay.
@@ -57,5 +59,7 @@ dependencies {
     // Shizuku's api pins androidx.annotation:1.3.0, which is not in the offline cache; pin a cached
     // higher version so the transitive resolves offline (annotations are backward compatible).
     implementation("androidx.annotation:annotation:1.9.1")
+    // unit tests for the pure PCM maths ported with the dongle audio path (test-only, not in the APK)
+    testImplementation("junit:junit:4.13.2")
 }
 
