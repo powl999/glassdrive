@@ -100,7 +100,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        unobserve += MediaHub.observe { updateCover() }
+        unobserve += MediaHub.observe { updateCover(); updateRailMusic() }
         unobserve += CarState.onKeys { code, action -> key(code, action) }
         unobserve += NotifyHub.observe { setUnread(NotifyHub.unread) }
         // no banner on the messages page itself: the list shows the new message right away
@@ -109,7 +109,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         unobserve += settings.observe { k -> if (k == app.glassdrive.Settings.K_MEDIA_SIDE) { arrangeRow(); layoutSide() } }
         setUnread(NotifyHub.unread)
         tickClock()
-        updateCover()
+        updateCover(); updateRailMusic()
     }
 
     override fun onDetachedFromWindow() {
@@ -210,6 +210,18 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         return false
     }
 
+    private var railMusicPkg: String? = null
+
+    /** Like AA: the music button shows the icon of the app that plays (or the note when none). */
+    private fun updateRailMusic() {
+        val pkg = MediaHub.now?.pkg
+        if (pkg == railMusicPkg) return
+        railMusicPkg = pkg
+        val b = railButtons[PAGE_MUSIC] ?: return
+        val icon = pkg?.let { p -> app.glassdrive.media.MediaApps.find(context, p)?.icon ?: runCatching { context.packageManager.getApplicationIcon(p) }.getOrNull() }
+        if (icon != null) b.setAppIcon(icon) else b.setIcon(R.drawable.gd_music)
+    }
+
     private fun updateCover() {
         val wants = pages[current]?.wantsCover == true
         val t = MediaHub.now?.track
@@ -259,7 +271,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private fun layoutSide() {
         val card = when (current) {
             PAGE_HOME -> CARD_MEDIA
-            PAGE_MUSIC, PAGE_MESSAGES -> CARD_MAP
+            PAGE_MUSIC -> CARD_MAP   // messages already show list + detail: full width reads better
             else -> null
         }
         val w = sideWidthPx()

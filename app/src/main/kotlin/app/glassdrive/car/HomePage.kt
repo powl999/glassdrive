@@ -39,13 +39,11 @@ class HomePage(private val shell: CarShell) : CarPage {
     private val grid = TileGrid(ctx)
     private val letters = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
     private var filter: Char? = null
-    private val now = NowPlayingCard(shell, compact = true)
     private var unobserve: (() -> Unit)? = null
 
     override val view: View = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M), ctx.dp(Space.M))
-        addView(now.view, LinearLayout.LayoutParams(0, -1, 0.42f).apply { rightMargin = ctx.dp(Space.M) })
         val right = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         right.addView(HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false; clipChildren = false
@@ -55,16 +53,15 @@ class HomePage(private val shell: CarShell) : CarPage {
             isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false; clipChildren = false
             addView(grid)
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        addView(right, LinearLayout.LayoutParams(0, -1, 0.58f))
+        addView(right, LinearLayout.LayoutParams(0, -1, 1f))
     }
 
     override fun shown() {
         rebuild()
-        now.start()
         unobserve = settings.observe { k -> if (k == "favorites" || k == "hidden" || k.startsWith("icon.")) rebuild() }
     }
 
-    override fun hidden() { now.stop(); unobserve?.invoke(); unobserve = null }
+    override fun hidden() { unobserve?.invoke(); unobserve = null }
 
     override fun back(): Boolean { if (filter != null) { filter = null; rebuild(); return true }; return false }
 
@@ -122,81 +119,5 @@ class HomePage(private val shell: CarShell) : CarPage {
         }
         col.addView(g)
         shell.openSheet(ScrollView(ctx).apply { addView(col) }, 0.46f)
-    }
-}
-
-/**
- * What is playing: cover, title, artist, progress and the three main buttons. Compact on the start
- * page (tap opens the player); [MusicPage] has the big one.
- */
-class NowPlayingCard(private val shell: CarShell, private val compact: Boolean) {
-    private val ctx = shell.context
-    private val cover = ImageView(ctx).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, ctx.dpf(Tokens.Radius.M)) } }
-        clipToOutline = true
-    }
-    private val title = Label(ctx, Tokens.Type.HEADLINE).oneLine()
-    private val artist = Label(ctx, Tokens.Type.BODY, Label.Role.SECONDARY).oneLine()
-    private val source = Label(ctx, Tokens.Type.CAPTION, Label.Role.TERTIARY).oneLine()
-    private val progress = ProgressLine(ctx, 5)
-    private val play = roundButton(ctx, R.drawable.gd_play, Tokens.Touch.MAIN, GlassButton.Style.PRIMARY) { MediaHub.playPause() }
-    private val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dp(Space.L), ctx.dp(Space.L), ctx.dp(Space.L), ctx.dp(Space.M)) }
-    private val empty = FrameLayout(ctx)
-    private var unobserve: (() -> Unit)? = null
-
-    val view: View = GlassPanel(ctx, Tokens.Radius.XL).apply {
-        body.addView(source, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dp(Space.S) })
-        body.addView(cover, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = ctx.dp(Space.M) })
-        body.addView(title)
-        body.addView(artist, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dp(Space.XS) })
-        body.addView(progress, LinearLayout.LayoutParams(-1, ctx.dp(28)))
-        val controls = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        controls.addView(roundButton(ctx, R.drawable.gd_prev, Tokens.Touch.MAIN, GlassButton.Style.QUIET) { MediaHub.prev() })
-        controls.addView(play, LinearLayout.LayoutParams(ctx.dp(Tokens.Touch.MAIN), ctx.dp(Tokens.Touch.MAIN)).apply { leftMargin = ctx.dp(Space.L); rightMargin = ctx.dp(Space.L) })
-        controls.addView(roundButton(ctx, R.drawable.gd_next, Tokens.Touch.MAIN, GlassButton.Style.QUIET) { MediaHub.next() })
-        body.addView(controls)
-        addView(body)
-        addView(empty)
-        val open = { shell.show(CarShell.PAGE_MUSIC) }
-        cover.setOnClickListener { open() }
-        title.setOnClickListener { open() }
-    }
-
-    fun start() { unobserve = MediaHub.observe { render() }; render() }
-    fun stop() { unobserve?.invoke(); unobserve = null }
-
-    private fun render() {
-        val n = MediaHub.now
-        val t = n?.track
-        if (n == null || t == null) {
-            body.visibility = View.GONE; empty.visibility = View.VISIBLE
-            empty.removeAllViews()
-            empty.addView(if (!MediaHub.hasAccess) emptyState(ctx, R.drawable.gd_lock, "Kein Zugriff auf Musik",
-                "Auf dem Handy in GlassDrive den Benachrichtigungszugriff erlauben.")
-            else startMusic(), FrameLayout.LayoutParams(-1, -1))
-            return
-        }
-        body.visibility = View.VISIBLE; empty.visibility = View.GONE
-        source.text = MediaApps.find(ctx, n.pkg)?.label ?: n.pkg
-        if (t.art != null) cover.setImageBitmap(t.art) else cover.setImageResource(R.drawable.gd_disc)
-        cover.imageTintList = if (t.art == null) android.content.res.ColorStateList.valueOf(Theme.palette(ctx).textTertiary) else null
-        cover.scaleType = if (t.art == null) ImageView.ScaleType.CENTER_INSIDE else ImageView.ScaleType.CENTER_CROP
-        title.text = t.title.ifEmpty { "Unbekannter Titel" }
-        artist.text = t.artist
-        progress.set(n.position(), t.durationMs, n.playing, n.speed)
-        play.setIcon(if (n.playing) R.drawable.gd_pause else R.drawable.gd_play)
-        if (compact) cover.visibility = View.VISIBLE
-    }
-
-    private fun startMusic(): View {
-        val apps = MediaApps.list(ctx)
-        val last = GdApp.of(ctx).settings.lastMediaPackage
-        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(ctx.dp(Space.L), ctx.dp(Space.L), ctx.dp(Space.L), ctx.dp(Space.L)) }
-        col.addView(emptyState(ctx, R.drawable.gd_music, "Keine Musik", if (apps.isEmpty()) "Keine Musik-App gefunden." else "Womit soll es losgehen?"))
-        val first = apps.sortedByDescending { it.pkg == last }.take(3)
-        for (a in first) col.addView(GlassButton(ctx, R.drawable.gd_play, a.label) { MediaHub.playFrom(a) },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(Space.S); gravity = Gravity.CENTER_HORIZONTAL })
-        return col
     }
 }

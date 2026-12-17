@@ -108,10 +108,17 @@ class GlassButton(
         contentDescription = label
     }
 
-    fun setIcon(res: Int) { iconView?.setImageResource(res) }
+    fun setIcon(res: Int) {
+        val wasApp = appIcon; appIcon = false
+        iconView?.setImageResource(res)
+        if (wasApp) iconView?.tint(if (glass.selected) Label.Role.ACCENT else Label.Role.PRIMARY)
+    }
+    /** Shows another app's own icon (untinted), e.g. the playing music app in the rail. */
+    fun setAppIcon(d: android.graphics.drawable.Drawable) { appIcon = true; iconView?.imageTintList = null; iconView?.setImageDrawable(d) }
+    private var appIcon = false
     var selectedState: Boolean
         get() = glass.selected
-        set(v) { glass.selected = v; iconView?.tint(if (v) Label.Role.ACCENT else Label.Role.PRIMARY) }
+        set(v) { glass.selected = v; if (!appIcon) iconView?.tint(if (v) Label.Role.ACCENT else Label.Role.PRIMARY) }
 }
 
 /** Round icon button (player controls, rail). */
