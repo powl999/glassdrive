@@ -103,6 +103,12 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         app.glassdrive.maps.MapsHost.onPhoneOpen = { pkg -> handToPhone(pkg) }
         app.glassdrive.maps.MapsHost.watchPhoneStarts(ctx)
         Weather.observe { showWeather() }
+        settings.observe { k ->
+            when (k) {
+                "homeCard" -> { cardHidden = settings.homeCard == "off"; layoutSide() }
+                "clockBig", "showDate", "showWeather" -> { applyClockStyle(); tickClockOnce() }
+            }
+        }
         addView(CallBar(ctx), LayoutParams(ctx.dp(520), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(Space.M) })
         // assistant phase pill (12f): bottom centre, calm glass, only while the assistant runs
         assistPillText = Label(ctx, Tokens.Type.LABEL).apply {
@@ -130,6 +136,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             if (k in app.glassdrive.Settings.LAYOUT_KEYS) { appFull = settings.appLayout == "full"; arrangeRow(); layoutSide() }
         }
         setUnread(NotifyHub.unread)
+        applyClockStyle()
         tickClock()
         updateCover(); updateRailMusic()
     }
@@ -208,7 +215,19 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         return col
     }
 
+    private fun applyClockStyle() {
+        clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (context.resources.displayMetrics.density * if (settings.clockBig) 24 else 17))
+        dateLabel?.visibility = if (settings.showDate) VISIBLE else GONE
+        if (!settings.showWeather) weatherRow?.visibility = GONE else showWeather()
+    }
+
+    private fun tickClockOnce() {
+        val cal = Calendar.getInstance()
+        clock.text = "%d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    }
+
     private fun showWeather() {
+        if (!settings.showWeather) return
         val w = Weather.now ?: return
         weatherIcon?.setImageResource(w.icon); weatherTemp?.text = "${w.tempC}°"; weatherRow?.visibility = VISIBLE
     }
@@ -217,7 +236,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         val cal = Calendar.getInstance()
         clock.text = "%d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
         dateLabel?.text = java.text.SimpleDateFormat("EE d. MMM", java.util.Locale.GERMANY).format(cal.time).replace(".,", ",")
-        Weather.refresh(context); showWeather()
+        if (settings.showWeather) { Weather.refresh(context); showWeather() }
         val toNextMinute = 60_000L - (cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND))
         main.postDelayed({ tickClock() }, toNextMinute + 50)
     }
@@ -398,11 +417,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     /** Rail: the nav button shrinks a full-screen app back beside the map (Paul 17.12.), the music
      *  button opens the playing app like the music card does. */
+    /** Music card beside the map folded away (nav button on the start page, or setting). */
+    private var cardHidden = settings.homeCard == "off"
+
     private fun railTap(id: String) {
         when {
             // Paul 17.12.: an app beside the map goes away when the map (Maps / Blitzer.de) is tapped
             id == PAGE_HOME && current.startsWith(APP_PREFIX) -> { val p = current.removePrefix(APP_PREFIX); show(PAGE_HOME); closeApp(p) }
             id == PAGE_HOME && sideApp != null -> { if (current != PAGE_HOME) show(PAGE_HOME); closeSideApp() }
+            // Paul 17.12.: nav button on the start page folds the music card away (map full width) and back
+            id == PAGE_HOME && current == PAGE_HOME -> { cardHidden = !cardHidden; layoutSide() }
             id == PAGE_MUSIC && MediaHub.now?.pkg != null -> openMusicApp()
             else -> show(id)
         }
@@ -543,7 +567,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         // Paul 17.12.: every other page only pushes the map to the side (like AA); a phone app may
         // take the full width (setting / button on the app page)
         val card = when {
-            current == PAGE_HOME -> if (sideApp != null) CARD_APP else CARD_MEDIA
+            current == PAGE_HOME -> if (sideApp != null) CARD_APP else if (cardHidden) null else CARD_MEDIA
             current.startsWith(APP_PREFIX) && appFull -> null
             else -> CARD_MAP
         }

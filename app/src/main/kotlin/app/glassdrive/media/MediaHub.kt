@@ -170,11 +170,26 @@ object MediaHub {
         return Track(title, artist, album, md.getLong(MediaMetadataCompat.METADATA_KEY_DURATION), art, key)
     }
 
+    /** Covers can be 1500 px and more: decode to at most ~600 px. */
+    private fun decodeScaled(bytes: ByteArray): android.graphics.Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var s = 1
+        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 600) s *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = s })
+    }
+
     private fun loadArt(uri: String, key: String) {
         val c = ctx ?: return
         artCache = key to null   // loading: do not start twice
         thread(name = "gd-art", isDaemon = true) {
-            val b = runCatching { c.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            // Melo (and other streaming apps) give a web address for the cover, not a content:// one
+            val b = runCatching {
+                if (uri.startsWith("http")) (java.net.URL(uri).openConnection() as java.net.HttpURLConnection).run {
+                    connectTimeout = 6000; readTimeout = 6000
+                    inputStream.use { decodeScaled(it.readBytes()) }
+                } else c.contentResolver.openInputStream(Uri.parse(uri))?.use { decodeScaled(it.readBytes()) }
+            }.onFailure { L.w("media", "cover: ${uri.substringBefore(':')} ${it.javaClass.simpleName}") }.getOrNull()
             main.post { artCache = key to b; if (b != null) refresh() }
         }
     }

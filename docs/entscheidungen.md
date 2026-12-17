@@ -290,3 +290,8 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Seitenleiste: Nachrichten, Telefon, Navi (+ zweite Navi-App), dann zuletzt genutzte Apps (Paul). Uhr größer mit Datum und Wetter.
 - Wetter: Ausnahme von „kein Cloud-Zugriff“ auf Pauls Wunsch. Open-Meteo, ohne Konto, nur auf 0,1° gerundete Position (~10 km), höchstens alle 30 min. Grober Standort wird per Shizuku freigegeben.
 - Ton übers Handy: Handy bleibt bei Verbindungsabbruch 7 s stumm (MusicAuto pausiert nach 6 s), Lautstärketasten am Handy werden während des Streams auf 0 zurückgesetzt, Link-Ton startet vor dem Autoplay. Fällt die Aufnahme aus, kommt die Lautstärke sofort zurück.
+
+## 17.12.2026 – Cover, Musikkarte wegklappen, Aussehen
+- Cover: Melo gibt das Cover als Web-Adresse; MediaHub lädt jetzt auch http(s) (auf ~600 px verkleinert). Das ist das Bild, das die Musik-App selbst angibt, kein eigener Dienst.
+- Navi-Knopf auf der Startseite klappt die Musikkarte weg (Karte volle Breite) und wieder her. Paul hatte die Karte für das noch offene Melo gehalten.
+- Neu unter „Aussehen“: Akzentfarbe (6), Uhr groß/klein, Wetter und Datum an/aus, Musikkarte auf der Startseite an/aus.

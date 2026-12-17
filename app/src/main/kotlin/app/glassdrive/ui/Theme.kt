@@ -22,7 +22,7 @@ object Theme {
     private var fonts: Map<Int, Typeface> = emptyMap()
     private var displayFont: Typeface? = null
 
-    val dark get() = palette === Tokens.DARK
+    val dark get() = palette.name == Tokens.DARK.name
 
     // ---- phone look: the GlassDrive app on the phone itself follows the phone's light/dark mode
     // and draws reduced glass. Kept apart from the car look, so opening the app on the phone never
@@ -42,7 +42,7 @@ object Theme {
     fun glass(car: Boolean) = if (car) glass else phoneGlass
     fun palette(ctx: Context) = palette(isCar(ctx))
     fun glass(ctx: Context) = glass(isCar(ctx))
-    fun dark(ctx: Context) = palette(ctx) === Tokens.DARK
+    fun dark(ctx: Context) = palette(ctx).name == Tokens.DARK.name
 
     fun observe(l: () -> Unit): () -> Unit { listeners += l; return { listeners -= l } }
 
@@ -55,12 +55,29 @@ object Theme {
             "dark" -> true
             else -> CarState.night ?: systemOrClockNight(ctx)
         }
-        val p = if (night) Tokens.DARK else Tokens.LIGHT
+        val p = withAccent(if (night) Tokens.DARK else Tokens.LIGHT, s.accent, night)
         val g = if (s.effects == "auto") autoGlass(ctx) else Tokens.glass(s.effects)
-        if (p !== palette || g != glass) {
+        if (p != palette || g != glass) {
             palette = p; glass = g
             listeners.toList().forEach { it() }
         }
+    }
+
+    /** Accent colours (dark-mode tone, light-mode tone). */
+    val ACCENTS = linkedMapOf(
+        "blue" to (0xFF8AB4F8.toInt() to 0xFF2F63E6.toInt()),
+        "teal" to (0xFF6FD6D0.toInt() to 0xFF00897B.toInt()),
+        "green" to (0xFF81C995.toInt() to 0xFF1E8E4E.toInt()),
+        "purple" to (0xFFC58AF9.toInt() to 0xFF7B3FD1.toInt()),
+        "orange" to (0xFFFCAD70.toInt() to 0xFFD2600A.toInt()),
+        "pink" to (0xFFF48FB1.toInt() to 0xFFC2185B.toInt()),
+    )
+
+    private fun withAccent(p: Tokens.Palette, accent: String, night: Boolean): Tokens.Palette {
+        if (accent == "blue") return p
+        val (d, l) = ACCENTS[accent] ?: return p
+        val a = if (night) d else l
+        return p.copy(accent = a, accentSoft = (a and 0xFFFFFF) or (if (night) 0x40000000 else 0x33000000))
     }
 
     /** For previews and screenshots: force a combination. */

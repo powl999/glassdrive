@@ -68,6 +68,20 @@ class CarSettingsPage(private val shell: CarShell) : CarPage {
             c.addView(ListRow(ctx, R.drawable.gd_message_text, "Text auch während der Fahrt", "sonst nur im Stand", t))
         }, lp(Space.M))
 
+        // Paul 17.12.: "warum ist das Aussehen so wenig einstellbar"
+        right.addView(panel("Aussehen") { c ->
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Akzentfarbe" }, lp(Space.XS))
+            val names = mapOf("blue" to "Blau", "teal" to "Türkis", "green" to "Grün", "purple" to "Lila", "orange" to "Orange", "pink" to "Rosa")
+            c.addView(h(Segmented(ctx, Theme.ACCENTS.keys.map { it to names.getValue(it) }, settings.accent) { settings.accent = it; Theme.refresh(ctx); build() }), lp(Space.M))
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Uhr" }, lp(Space.XS))
+            c.addView(h(Segmented(ctx, listOf("big" to "Groß", "small" to "Klein"), if (settings.clockBig) "big" else "small") { settings.clockBig = it == "big" }), lp(Space.S))
+            c.addView(ListRow(ctx, R.drawable.gd_sun, "Wetter unter der Uhr", null, Toggle(ctx, settings.showWeather) { settings.showWeather = it }))
+            c.addView(ListRow(ctx, R.drawable.gd_clock, "Datum unter der Uhr", null, Toggle(ctx, settings.showDate) { settings.showDate = it }), lp(Space.M))
+            c.addView(Label(ctx, Tokens.Type.LABEL).apply { text = "Musik-Karte auf der Startseite" }, lp(Space.XS))
+            c.addView(Label(ctx, Tokens.Type.CAPTION, Label.Role.SECONDARY).apply { text = "Navi-Knopf in der Leiste klappt sie auch weg und wieder her." }, lp(Space.XS))
+            c.addView(h(Segmented(ctx, listOf("on" to "Neben der Karte", "off" to "Nur Karte"), settings.homeCard) { settings.homeCard = it }))
+        }, lp(Space.M))
+
         right.addView(panel("Ausgeblendete Apps") { c ->
             val hidden = GridEntries.hiddenEntries(ctx, shell)
             if (hidden.isEmpty()) c.addView(Label(ctx, Tokens.Type.CAPTION, Label.Role.SECONDARY).apply { text = "Keine. Ausblenden: Kachel auf der Startseite lange drücken." })

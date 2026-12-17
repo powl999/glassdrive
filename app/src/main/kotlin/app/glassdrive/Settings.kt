@@ -18,6 +18,27 @@ class Settings(ctx: Context) {
         get() = p.getString(K_CODE, "") ?: ""
         set(v) = p.edit().putString(K_CODE, v).apply()
 
+    /** Accent colour (Paul 17.12.: "Aussehen mehr einstellbar"): blue | teal | green | purple | orange | pink */
+    var accent: String
+        get() = p.getString("accent", "blue") ?: "blue"
+        set(v) = p.edit().putString("accent", v).apply()
+
+    /** Rail top: clock size big | small, weather on/off, date on/off. */
+    var clockBig: Boolean
+        get() = p.getBoolean("clockBig", true)
+        set(v) = p.edit().putBoolean("clockBig", v).apply()
+    var showWeather: Boolean
+        get() = p.getBoolean("showWeather", true)
+        set(v) = p.edit().putBoolean("showWeather", v).apply()
+    var showDate: Boolean
+        get() = p.getBoolean("showDate", true)
+        set(v) = p.edit().putBoolean("showDate", v).apply()
+
+    /** Music card beside the map on the start page: on | off (nav button toggles it too). */
+    var homeCard: String
+        get() = p.getString("homeCard", "on") ?: "on"
+        set(v) = p.edit().putString("homeCard", v).apply()
+
     /** auto | p2p | lan | usb */
     var transport: String
         get() = p.getString(K_TRANSPORT, "auto") ?: "auto"
