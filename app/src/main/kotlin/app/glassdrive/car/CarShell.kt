@@ -84,6 +84,10 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     private var recentGap = 0
     private val recentButtons = HashMap<String, GlassButton>()
     private var navAlt: GlassButton? = null
+    private var dateLabel: Label? = null
+    private var weatherIcon: android.widget.ImageView? = null
+    private var weatherTemp: Label? = null
+    private var weatherRow: View? = null
 
     init {
         addView(backdrop, LayoutParams(-1, -1))
@@ -98,6 +102,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         // an app opened on the phone leaves the car screen (Paul 17.12.)
         app.glassdrive.maps.MapsHost.onPhoneOpen = { pkg -> handToPhone(pkg) }
         app.glassdrive.maps.MapsHost.watchPhoneStarts(ctx)
+        Weather.observe { showWeather() }
         addView(CallBar(ctx), LayoutParams(ctx.dp(520), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.dp(Space.M) })
         // assistant phase pill (12f): bottom centre, calm glass, only while the assistant runs
         assistPillText = Label(ctx, Tokens.Type.LABEL).apply {
@@ -149,9 +154,20 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, c.dp(if (short) Space.XS else Space.M), 0, c.dp(if (short) Space.XS else Space.M))
         }
-        clock = Label(c, Tokens.Type.NUMERIC).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
-        col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
-        for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_PHONE to R.drawable.gd_phone, PAGE_MESSAGES to R.drawable.gd_messages)) {
+        // clock block (Paul 17.12.: "Uhr schöner, plus Wetter und Datum"): big time, date, weather
+        clock = Label(c, Tokens.Type.HEADLINE).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum"; typeface = android.graphics.Typeface.create(typeface, 600, false) }
+        col.addView(clock, LinearLayout.LayoutParams(-1, -2))
+        dateLabel = Label(c, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { gravity = Gravity.CENTER }
+        col.addView(dateLabel, LinearLayout.LayoutParams(-1, -2))
+        val wx = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = GONE }
+        weatherIcon = android.widget.ImageView(c).apply { imageTintList = android.content.res.ColorStateList.valueOf(Theme.palette(c).textSecondary) }
+        weatherTemp = Label(c, Tokens.Type.CAPTION, Label.Role.SECONDARY)
+        wx.addView(weatherIcon, LinearLayout.LayoutParams(c.dp(14), c.dp(14)).apply { rightMargin = c.dp(3) })
+        wx.addView(weatherTemp)
+        weatherRow = wx
+        col.addView(wx, LinearLayout.LayoutParams(-1, -2).apply { topMargin = c.dp(2) })
+        col.addView(View(c), LinearLayout.LayoutParams(1, gap + c.dp(if (short) 0 else Space.XS)))
+        for ((id, icon) in listOf(PAGE_MESSAGES to R.drawable.gd_messages, PAGE_PHONE to R.drawable.gd_phone, PAGE_HOME to R.drawable.gd_nav)) {
             val b = roundButton(c, icon, big, GlassButton.Style.QUIET) { railTap(id) }
             railButtons[id] = b
             val holder = FrameLayout(c).apply { clipChildren = false }
@@ -170,7 +186,7 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         recentBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         recentSize = big; recentGap = gap
         val hDp = dm.heightPixels / dm.density
-        val fixedDp = (if (short) 12 else 32) + 26 + 3 * (big + gap / dm.density) + 40 + gap / dm.density + 12 + big + 2 * Tokens.Touch.MIN + 16
+        val fixedDp = (if (short) 12 else 32) + 26 + 34 + 3 * (big + gap / dm.density) + 40 + gap / dm.density + 12 + big + 2 * Tokens.Touch.MIN + 16
         recentMax = ((hDp - fixedDp) / (big + gap / dm.density)).toInt().coerceIn(1, 5)
         col.addView(recentBox, LinearLayout.LayoutParams(-2, -2))
         updateRecent()
@@ -192,9 +208,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         return col
     }
 
+    private fun showWeather() {
+        val w = Weather.now ?: return
+        weatherIcon?.setImageResource(w.icon); weatherTemp?.text = "${w.tempC}°"; weatherRow?.visibility = VISIBLE
+    }
+
     private fun tickClock() {
         val cal = Calendar.getInstance()
         clock.text = "%d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        dateLabel?.text = java.text.SimpleDateFormat("EE d. MMM", java.util.Locale.GERMANY).format(cal.time).replace(".,", ",")
+        Weather.refresh(context); showWeather()
         val toNextMinute = 60_000L - (cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND))
         main.postDelayed({ tickClock() }, toNextMinute + 50)
     }

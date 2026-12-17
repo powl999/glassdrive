@@ -99,7 +99,7 @@ class StreamService : Service(), PhoneSession.Listener {
                 Status.set(Status.State.WAITING, e.message ?: e.javaClass.simpleName)
             }
             session = null
-            AudioLink.stop()
+            AudioLink.stop(this, keepMuted = true)
             MusicAuto.disconnected(this)
             // Reset backoff if we had a successful connection recently (< 30 s ago)
             // This handles radio restarts: the phone should retry quickly, not wait for long backoff
@@ -269,8 +269,8 @@ class StreamService : Service(), PhoneSession.Listener {
         if (s.kind != "USB" && s.kind != "adb") radioLock.hold()
         main.post { CarState.onRadio(radio) }
         Status.set(Status.State.STREAMING, "${s.kind}: ${radio["name"] ?: "Radio"}")
-        MusicAuto.connected(this)
         AudioLink.start(this, s, radio)
+        MusicAuto.connected(this)
         updateNotification(getString(R.string.status_connected, radio["name"] ?: "Radio"))
         main.post { showScreen(s, profile) }
     }
@@ -340,7 +340,7 @@ class StreamService : Service(), PhoneSession.Listener {
 
     private fun stopLink() {
         wanted = false
-        AudioLink.stop()
+        AudioLink.stop(this)
         radioLock.release()
         session?.close()
         main.removeCallbacks(ticker)

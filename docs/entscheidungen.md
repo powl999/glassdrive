@@ -285,3 +285,8 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 
 ## 17.12.2026 – Ton über die Verbindung
 - Musik geht als PCM (48 kHz, Stereo, 20-ms-Stücke, Rahmen AUDIO=12) über den Link, statt über Bluetooth. Aufnahme per Playback-Capture; die Media-Projection erstellt Shizuku-Shell (MANAGE_MEDIA_PROJECTION) ohne Dialog, PROJECT_MEDIA-AppOp + FGS-Typ mediaProjection. Capture liegt vor der Lautstärke: Handy-Musik auf 0, Radio bekommt vollen Ton; Lautstärke wird danach (auch nach Absturz) zurückgesetzt. Radio meldet audio=1 im HELLO. Gemessen K30: 0 Underruns, ~240 ms Latenz. PCM statt AAC: einfacher, ~1,5 Mbit/s sind im WLAN kein Problem.
+
+## 17.12.2026 – Seitenleiste, Wetter, Ton bleibt im Radio
+- Seitenleiste: Nachrichten, Telefon, Navi (+ zweite Navi-App), dann zuletzt genutzte Apps (Paul). Uhr größer mit Datum und Wetter.
+- Wetter: Ausnahme von „kein Cloud-Zugriff“ auf Pauls Wunsch. Open-Meteo, ohne Konto, nur auf 0,1° gerundete Position (~10 km), höchstens alle 30 min. Grober Standort wird per Shizuku freigegeben.
+- Ton übers Handy: Handy bleibt bei Verbindungsabbruch 7 s stumm (MusicAuto pausiert nach 6 s), Lautstärketasten am Handy werden während des Streams auf 0 zurückgesetzt, Link-Ton startet vor dem Autoplay. Fällt die Aufnahme aus, kommt die Lautstärke sofort zurück.
