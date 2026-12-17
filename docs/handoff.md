@@ -153,3 +153,31 @@ gelöst: Paul wollte den Dongle-Weg ausdrücklich (Handy→Dongle→Radio, erset
 Auto), umgesetzt in 2.10.0 (Commits 1922a61/a8f4125/939567f, Issue #34, siehe
 `docs/entscheidungen.md`). Der GdWire-Weg (StreamService) bleibt der Standard; bei
 `dongleMode` leitet `StreamService.start()` auf `DongleService` um.
+
+## 17.12.2026 – Stand-Update für den nächsten Agenten (Abend)
+
+**GlassDrive 2.10.0 (Pre-Release, Issue #34 geschlossen):** Der Dongle-Modus ist fertig —
+Handy → Carlinkit-Dongle → Radio ersetzt kabelloses Android Auto. Gebaut: `protocol/`
+(AAP aus v1, 1:1, Tests grün), `car/CarDisplay` (Bild+Touch, Ack-Fenster-Disziplin),
+`audio/CarAudio` (Ton in den AAP-Media-Sink, Shizuku-Projection ohne Dialog),
+`link/DongleService` (RFCOMM-Bootstrap mit Google-Order, WLAN-Join, AAP-Handshake,
+Keepalive, DHU-Bench Port 5277) + Schalter „Über Dongle verbinden" mit Gearhead-Guard
+per Shizuku (ohne Shizuku: Notification sagt es Paul manuell). `StreamService.start()`
+leitet bei `dongleMode` um; der Boot startet den Dongle-Modus von selbst. Vier Commits
+auf `v2-direkt` (1922a61…837454b), alle Tests bei jedem grün; die grüne Barincludes
+jetzt `:app:testDebugUnitTest` (App-Unit-Tests ohne Robolectric, junit nur als Test-Dep).
+
+**NeoKit 0.10.0 (Pre-Release, Issue #2 geschlossen):** OBD2-Seite mit Kacheln und
+Trend-Graphen (Drehzahl, geschätzte Leistung kW/PS, Geschwindigkeit, Motorlast,
+Kühlmittel, Batterie) plus Verbrauchs-Schätzung.
+
+**Was Paul am Hardware noch prüfen muss:** Dongle-Checkliste in `docs/fortschritt.md`
+(Kopplung, Bild+Touch am ESSGOO, Ton, Reconnect; der Gearhead-Guard nur wirksam,
+wenn Shizuku läuft) und die NeoKit-OBD2-Kacheln am Radio. Danach: Releases final
+machen statt Pre-Release.
+
+**Nächste höchstwerte Punkte (bewusst offen):** RateControl für den AAP-Videostream,
+MediaHub-Autoplay wie v1, Mikro/Assistent über den Dongle; 12g-Restpunkte (ESSGOO-
+Realtests im Auto, „Ziehen"-Latenz-Messung). Sonst weiter nach AGENTS.md: nächstem
+Punkt anpacken, decisions nach `docs/entscheidungen.md`, pro Teilschritt committen,
+nach jedem Stand GitHub-Release mit APK.
