@@ -73,6 +73,11 @@ class Settings(ctx: Context) {
         get() = p.getString(K_NAV_APP, "com.google.android.apps.maps") ?: "com.google.android.apps.maps"
         set(v) = p.edit().putString(K_NAV_APP, v).apply()
 
+    /** Apps last opened on the car screen, newest first (rail, Paul 17.12.). */
+    var recentApps: List<String>
+        get() = p.getString(K_RECENT_APPS, "")!!.split(",").filter { it.isNotBlank() }
+        set(v) = p.edit().putString(K_RECENT_APPS, v.joinToString(",")).apply()
+
     var musicTap: String
         get() = p.getString(K_MUSIC_TAP, "split") ?: "split"
         set(v) = p.edit().putString(K_MUSIC_TAP, v).apply()
@@ -115,7 +120,7 @@ class Settings(ctx: Context) {
         const val K_THEME = "theme"; const val K_TEXT_DRIVING = "textWhileDriving"; const val K_FAVS = "favorites"
         const val K_HIDDEN = "hidden"; const val K_LAST_MEDIA = "lastMedia"; const val K_COMPANION = "companionMac"
         const val K_NOTIFY_DEFAULT = "notifyDefault"; const val K_MEDIA_SIDE = "mediaSide"
-        const val K_SIDE_SIZE = "sideSize"; const val K_APP_LAYOUT = "appLayout"; const val K_MUSIC_TAP = "musicTap"; const val K_NAV_APP = "navApp"
+        const val K_SIDE_SIZE = "sideSize"; const val K_APP_LAYOUT = "appLayout"; const val K_MUSIC_TAP = "musicTap"; const val K_NAV_APP = "navApp"; const val K_RECENT_APPS = "recentApps"
         val LAYOUT_KEYS = setOf(K_MEDIA_SIDE, K_SIDE_SIZE, K_APP_LAYOUT)
         const val DEFAULT_FAVS = "module:music,module:messages,module:assistant,module:settings"
     }

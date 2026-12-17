@@ -141,13 +141,18 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         clock = Label(c, Tokens.Type.NUMERIC).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
         col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
         for ((id, icon) in listOf(PAGE_HOME to R.drawable.gd_nav, PAGE_MUSIC to R.drawable.gd_music, PAGE_PHONE to R.drawable.gd_phone, PAGE_MESSAGES to R.drawable.gd_messages)) {
-            val b = roundButton(c, icon, big, GlassButton.Style.QUIET) { show(id) }
+            val b = roundButton(c, icon, big, GlassButton.Style.QUIET) { railTap(id) }
             railButtons[id] = b
             val holder = FrameLayout(c).apply { clipChildren = false }
             holder.addView(b, LayoutParams(c.dp(big), c.dp(big), Gravity.CENTER))
             if (id == PAGE_MESSAGES) holder.addView(messagesBadge.apply { count(0) }, LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
             col.addView(holder, LinearLayout.LayoutParams(c.dp(big), c.dp(big)).apply { bottomMargin = gap })
         }
+        // apps last used in GlassDrive, newest on top (Paul 17.12.: "so 5 Stück")
+        recentBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        recentMax = if (short) 1 else 5
+        col.addView(recentBox, LinearLayout.LayoutParams(-2, -2))
+        updateRecent()
         col.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         // the assistant: biggest, always in the same place under the thumb
         col.addView(roundButton(c, R.drawable.gd_mic, big, GlassButton.Style.PRIMARY) { CarActions.assistant(context) },
@@ -198,7 +203,29 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
     }
 
     /** Opens a phone app on the car screen (next to the map, or full width - setting). */
-    fun openApp(pkg: String) = show(APP_PREFIX + pkg)
+    fun openApp(pkg: String) { noteRecent(pkg); show(APP_PREFIX + pkg) }
+
+    private var recentBox: LinearLayout? = null
+    private var recentMax = 5
+
+    private fun noteRecent(pkg: String) {
+        if (NavApps.isNav(context, pkg)) return
+        settings.recentApps = (listOf(pkg) + settings.recentApps.filter { it != pkg }).take(8)
+        updateRecent()
+    }
+
+    private fun updateRecent() {
+        val box = recentBox ?: return
+        box.removeAllViews()
+        val pm = context.packageManager
+        val s = context.dp(40)
+        for (pkg in settings.recentApps.filter { pm.getLaunchIntentForPackage(it) != null }.take(recentMax)) {
+            val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull() ?: continue
+            val b = roundButton(context, R.drawable.gd_grid, 40, GlassButton.Style.QUIET) { openSideApp(pkg) }
+            b.setAppIcon(icon)
+            box.addView(b, LinearLayout.LayoutParams(s, s).apply { bottomMargin = context.dp(Space.XS) })
+        }
+    }
 
     fun show(page: String, animate: Boolean = true) {
         // a navigation app takes the map's place instead of opening as an app (Paul 17.12.: Blitzer.de)
@@ -298,6 +325,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     fun toggleAppFull() { appFull = !appFull; layoutSide() }
 
+    /** Rail: the nav button shrinks a full-screen app back beside the map (Paul 17.12.), the music
+     *  button opens the playing app like the music card does. */
+    private fun railTap(id: String) {
+        when {
+            id == PAGE_HOME && current.startsWith(APP_PREFIX) && appFull -> { appFull = false; layoutSide() }
+            id == PAGE_MUSIC && MediaHub.now?.pkg != null -> openMusicApp()
+            else -> show(id)
+        }
+    }
+
     /** Music card tap: the playing app next to the map (AA split), or GlassDrive's music page. */
     fun openMusicApp() {
         val pkg = MediaHub.now?.pkg
@@ -305,11 +342,13 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         if (settings.musicTap == "split" && split && launchable) {
             sideApp = pkg
             if (current != PAGE_HOME) show(PAGE_HOME) else layoutSide()
-        } else show(PAGE_MUSIC)
+        } else if (launchable && settings.musicTap == "split") openApp(pkg!!)
+        else show(PAGE_MUSIC)
     }
 
     /** [pkg] next to the big map on the start page (split screen). */
     fun openSideApp(pkg: String) {
+        noteRecent(pkg)
         if (!split || context.packageManager.getLaunchIntentForPackage(pkg) == null) { openApp(pkg); return }
         sideApp = pkg
         if (current != PAGE_HOME) show(PAGE_HOME) else layoutSide()
@@ -344,16 +383,18 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         val pm = context.packageManager
         val head = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(Space.M), 0, context.dp(Space.XS), 0)
+            setPadding(context.dp(Space.S), context.dp(2), context.dp(Space.XS), context.dp(2))
         }
         runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let { d ->
             head.addView(android.widget.ImageView(context).apply { setImageDrawable(d) },
-                LinearLayout.LayoutParams(context.dp(Tokens.IconSize.M), context.dp(Tokens.IconSize.M)).apply { rightMargin = context.dp(Space.S) })
+                LinearLayout.LayoutParams(context.dp(Tokens.IconSize.S), context.dp(Tokens.IconSize.S)).apply { rightMargin = context.dp(Space.XS) })
         }
         val name = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-        head.addView(Label(context, Tokens.Type.LABEL).apply { text = name; maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(roundButton(context, icon, Tokens.Touch.MIN, GlassButton.Style.QUIET, onAction))
-        head.addView(roundButton(context, R.drawable.gd_close, Tokens.Touch.MIN, GlassButton.Style.QUIET, onClose))
+        head.addView(Label(context, Tokens.Type.MICRO, Label.Role.SECONDARY).apply { text = name; maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+        // slim strip, not a bar (Paul 17.12.: "riesiger grauer Balken ist zu aufdringlich")
+        val bs = context.dp(32)
+        head.addView(roundButton(context, icon, 32, GlassButton.Style.QUIET, onAction), LinearLayout.LayoutParams(bs, bs))
+        head.addView(roundButton(context, R.drawable.gd_close, 32, GlassButton.Style.QUIET, onClose), LinearLayout.LayoutParams(bs, bs).apply { leftMargin = context.dp(Space.XS) })
         return head
     }
 

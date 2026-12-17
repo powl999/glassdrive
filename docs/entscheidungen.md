@@ -267,3 +267,5 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
 - Raster zeigt nur Auto-Apps (Navi, Musik, Messenger, Telefon); „Alle Apps“ zeigt den Rest.
 - Alle Seiten außer Start: Inhalt links, Karte rechts.
 - Telefon: eigene Seite (Favoriten, Zuletzt, Tastenfeld nur im Stand), Anrufleiste mit Annehmen/Stumm/Auflegen; Gespräch läuft in der Telefon-App des Handys.
+- Apps: schmale Kopfzeile statt Balken; Apps mit kleinerer Dichte (mind. ~400x800 dp, max 190 dpi), Navi 170/190 dpi.
+- Leiste: bis zu 5 zuletzt genutzte Apps; Navi-Knopf verkleinert Vollbild-App; Musik öffnet die laufende App.
