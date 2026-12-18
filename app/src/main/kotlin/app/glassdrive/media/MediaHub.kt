@@ -236,6 +236,15 @@ object MediaHub {
         return runCatching { c.dispatchMediaButtonEvent(down) && c.dispatchMediaButtonEvent(up) }.getOrDefault(false)
     }
 
+    /** Car gone: pause the app that is playing (its own session, not whatever gets media keys). */
+    fun pauseIfPlaying(): Boolean {
+        val n = now ?: return false
+        if (!n.playing) return false
+        if (!key(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)) tc?.pause()
+        return true
+    }
+    fun play() { if (!key(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)) tc?.play() }
+
     fun playPause() {
         val n = now ?: return
         if (n.playing) { if (!key(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)) tc?.pause() }

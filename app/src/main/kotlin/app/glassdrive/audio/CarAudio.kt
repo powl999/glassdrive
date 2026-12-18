@@ -207,7 +207,10 @@ object CarAudio {
         log("car audio: phone speaker muted")
         // car back within 90 s of a drop: continue the music we paused at the disconnect
         val pausedAt = prefs.getLong("pausedAt", 0)
-        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt < 90_000) { mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PLAY); log("car audio: music resumed") }
+        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt < 90_000) {
+            if (app.glassdrive.media.MediaHub.now != null) app.glassdrive.media.MediaHub.play() else mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+            log("car audio: music resumed")
+        }
         prefs.edit().remove("pausedAt").apply()
     }
 
@@ -217,8 +220,11 @@ object CarAudio {
         val v = prefs.getInt("volume", 7)
         // like Android Auto: car gone -> music pauses (18.12.: it kept playing on the phone)
         val am = ctx.getSystemService(android.media.AudioManager::class.java)
-        if (am.isMusicActive) {
-            mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+        // the playing app's own session first: plain media keys may go to another session (KDE Connect
+        // mirrors the PC player as "playing" on Paul's phone)
+        val viaHub = runCatching { app.glassdrive.media.MediaHub.pauseIfPlaying() }.getOrDefault(false)
+        if (viaHub || am.isMusicActive) {
+            if (!viaHub) mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
             prefs.edit().putLong("pausedAt", System.currentTimeMillis()).apply()
             log("car audio: music paused")
             for (i in 0 until 10) { if (!am.isMusicActive) break; Thread.sleep(50) }   // before the speaker comes back

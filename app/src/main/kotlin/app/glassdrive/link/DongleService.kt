@@ -124,6 +124,7 @@ class DongleService : Service() {
                 try {
                     val bt = device.createRfcommSocketToServiceRecord(uuid)
                     runCatching { adapter.cancelDiscovery() }   // needs BLUETOOTH_SCAN; we never scan, so optional
+                    btBusy = true
                     bt.connect()
                     wakeLock?.acquire(4 * 3_600_000L)
                     L.i("dongle", "RFCOMM connected: ${device.name} ${device.address}")
@@ -134,6 +135,7 @@ class DongleService : Service() {
                 } catch (e: Exception) {
                     if (running) L.w("dongle", "${device.name}: ${e.message ?: e}")
                 } finally {
+                    btBusy = false
                     releaseWifi()
                     wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
                 }
@@ -289,7 +291,8 @@ class DongleService : Service() {
     private fun project(sock: java.net.Socket) {
         sessionStart = System.currentTimeMillis()
         lateinit var session: AapSession
-        session = AapSession(sock.getInputStream(), sock.getOutputStream(), ::log, onIdle = { session.sendVersionRequest() })
+        session = AapSession(sock.getInputStream(), sock.getOutputStream(), ::log, onIdle = { session.sendVersionRequest() }, silenceLimitMs = 5_000)
+        currentSock = sock
         var car: CarDisplay? = null
         lateinit var services: AapServices
         services = AapServices(session, ::log, object : AapServices.Listener {
@@ -316,6 +319,14 @@ class DongleService : Service() {
             override fun onSensor(type: Int, data: ByteArray) { L.i("dongle", "sensor $type: ${data.toHex()}") }
         })
         session.services = services
+        // tuning without a rebuild: files/tune = "win=N fps=M" (adb push), for latency/frame-rate tests
+        runCatching {
+            val t = java.io.File(getExternalFilesDir(null), "tune").takeIf { it.exists() }?.readText().orEmpty()
+            // the dongle declares max_unacked 1 but takes 2 frames in flight fine (PC 18.12.: 60 fps, no drops, acks 12–20 ms)
+            services.extraVideoWindow = Regex("""win=(\d+)""").find(t)?.groupValues?.get(1)?.toInt()?.coerceIn(0, 4) ?: 1
+            CarDisplay.maxFps = Regex("""fps=(\d+)""").find(t)?.groupValues?.get(1)?.toInt()?.coerceIn(15, 60) ?: 60
+            if (t.isNotBlank()) L.i("dongle", "tune: ${t.trim()}")
+        }
         radioLock.hold()   // the dongle's Wi-Fi must not enter power save mid-stream
         // 18.12.: the dongle once opened audio but never the video channel (sound, black screen);
         // only a new session cures that, and the phone cannot open channels itself
@@ -360,13 +371,23 @@ class DongleService : Service() {
             override fun onAvailable(network: Network) = check(network)
             override fun onLinkPropertiesChanged(network: Network, lp: android.net.LinkProperties) = check(network)
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = check(network)
+            // car switched off: the dongle's Wi-Fi vanishes; end the session now (music pauses at once)
+            // instead of waiting for the read timeout
+            override fun onLost(network: Network) {
+                if (result.isDone && runCatching { result.get() }.getOrNull() == network) {
+                    L.i("dongle", "dongle Wi-Fi lost, ending the session")
+                    runCatching { currentSock?.close() }
+                }
+            }
         }
         wifiCallback = cb
         cm.requestNetwork(request, cb)
         return result.get(60, TimeUnit.SECONDS)
     }
 
+    @Volatile private var currentSock: java.net.Socket? = null
     @Volatile private var aclAt = 0L
+    @Volatile private var btBusy = false
     private val wake = Object()
     private var woken = false
 
@@ -378,6 +399,8 @@ class DongleService : Service() {
             val name = runCatching { d.name }.getOrNull() ?: return
             if (!name.contains("auto", ignoreCase = true)) return
             aclAt = System.currentTimeMillis()
+            // the dongle came up on its own (not our connect): the radio just started it, use the cached Wi-Fi again
+            if (!btBusy) cacheOffUntil = 0
             L.i("dongle", "Bluetooth connected: $name, trying now")
             synchronized(wake) { woken = true; wake.notifyAll() }
         }

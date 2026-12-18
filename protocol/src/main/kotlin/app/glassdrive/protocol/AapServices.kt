@@ -44,6 +44,8 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
     private val ackLock = Object()
     private var unacked = 0
     private var maxUnacked = 4
+    /** frames allowed in flight beyond the head unit's max_unacked (pipelining; see CarDisplay) */
+    @Volatile var extraVideoWindow = 0
     private var videoSession = 0
     private var acks = 0
     private var stalls = 0
@@ -197,7 +199,12 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
                 listener.onVideoReady(cfg)
             }
             Msg.ACK -> synchronized(ackLock) {
-                if (++acks == 1 || acks % 300 == 0) log("video acks: $acks (${Pb.dump(p).trim().replace('\n', ' ')})")
+                val rtt = (System.nanoTime() - lastSentNs) / 1000
+                if (rtt in 0..2_000_000) { rttSum += rtt; rttN++; if (rtt > rttMax) rttMax = rtt }
+                if (++acks == 1 || acks % 300 == 0) {
+                    log("video acks: $acks, ack time avg ${if (rttN > 0) rttSum / rttN / 1000 else 0} ms max ${rttMax / 1000} ms")
+                    rttSum = 0; rttN = 0; rttMax = 0
+                }
                 unacked = (unacked - f.num(2).coerceAtLeast(1)).coerceAtLeast(0)
                 ackLock.notifyAll()
             }
@@ -235,6 +242,9 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         s.send(Msg.CODEC_CONFIG, csd, channel = ch)
     }
 
+    @Volatile private var lastSentNs = 0L
+    private var rttSum = 0L; private var rttN = 0; private var rttMax = 0L
+
     /** One encoded frame; waits (bounded) while the head unit has too many frames unacknowledged. */
     /**
      * Never exceeds the head unit's ack window (the dongle drops the session when flooded).
@@ -245,8 +255,8 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val ch = headUnit?.video?.channel ?: return false
         synchronized(ackLock) {
             val until = System.currentTimeMillis() + if (keyFrame) 2000 else 100
-            while (unacked >= maxUnacked && !s.closed && System.currentTimeMillis() < until) ackLock.wait(10)
-            if (unacked >= maxUnacked) {
+            while (unacked >= maxUnacked + extraVideoWindow && !s.closed && System.currentTimeMillis() < until) ackLock.wait(10)
+            if (unacked >= maxUnacked + extraVideoWindow) {
                 if (++stalls == 1 || stalls % 30 == 0) log("video window full: $stalls frames dropped (unacked $unacked)")
                 if (!keyFrame) return false
                 unacked = 0
@@ -256,6 +266,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val p = ByteArray(8 + data.size)
         for (i in 0 until 8) p[i] = (timestampUs ushr (56 - 8 * i)).toByte()
         data.copyInto(p, 8)
+        lastSentNs = System.nanoTime()
         s.send(Msg.DATA_WITH_TIMESTAMP, p, channel = ch)
         return true
     }

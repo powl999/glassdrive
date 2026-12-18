@@ -127,6 +127,16 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // build the app grid in the background: the first grid tap took ~450 ms instead of ~150 ms (PC 18.12.)
+        postDelayed({
+            if (!pages.containsKey(PAGE_APPS)) {
+                val p = page(PAGE_APPS)
+                (p as? HomePage)?.prewarm()
+                if (p.view.parent == null) content.addView(p.view, LayoutParams(-1, -1))
+                // INVISIBLE gets measured and laid out once (not drawn, no touches), then GONE
+                if (current != PAGE_APPS) { p.view.visibility = INVISIBLE; postDelayed({ if (current != PAGE_APPS) p.view.visibility = GONE }, 600) }
+            }
+        }, 1500)
         unobserve += MediaHub.observe { updateCover(); updateRailMusic() }
         unobserve += CarState.onKeys { code, action -> key(code, action) }
         unobserve += NotifyHub.observe { setUnread(NotifyHub.unread) }

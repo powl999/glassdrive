@@ -25,6 +25,8 @@ class AapSession(
     private val engine: SSLEngine = defaultEngine(),
     /** called once when the socket read timeout first fires and nothing arrived yet */
     private val onIdle: (() -> Unit)? = null,
+    /** no data for this long ends the session (the dongle streams acks constantly; a real HU may idle) */
+    private val silenceLimitMs: Long = SILENCE_LIMIT_MS,
 ) {
     enum class Stage { CONNECTED, VERSION, TLS, AUTHENTICATED, DISCOVERED, STREAMING }
 
@@ -85,7 +87,7 @@ class AapSession(
                 io.read()
             } catch (e: SocketTimeoutException) {
                 if (!idleSent && stage == Stage.CONNECTED) { idleSent = true; onIdle?.invoke() }
-                if (System.currentTimeMillis() - lastRx > SILENCE_LIMIT_MS) { close("HU silent for ${SILENCE_LIMIT_MS / 1000} s"); break }
+                if (System.currentTimeMillis() - lastRx > silenceLimitMs) { close("HU silent for ${silenceLimitMs / 1000} s"); break }
                 continue
             }
             lastRx = System.currentTimeMillis()

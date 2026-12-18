@@ -59,7 +59,11 @@ class HomePage(private val shell: CarShell) : CarPage {
     }
 
     override fun shown() {
-        rebuild()
+        // same apps as last time: keep the built tiles (each rebuild cost ~100 ms per grid tap)
+        val all = GridEntries.all(ctx, shell, everything)
+        val sig = all.joinToString("|") { it.id + "=" + it.label }
+        if (sig != builtSig || filter != null) rebuild(all)
+        builtSig = sig
         unobserve = settings.observe { k -> if (k == "favorites" || k == "hidden" || k.startsWith("icon.")) rebuild() }
     }
 
@@ -67,8 +71,13 @@ class HomePage(private val shell: CarShell) : CarPage {
 
     override fun back(): Boolean { if (filter != null || everything) { filter = null; everything = false; rebuild(); return true }; return false }
 
-    private fun rebuild() {
-        val all = GridEntries.all(ctx, shell, everything)
+    private var builtSig: String? = null
+
+    /** Builds the tiles off-screen once (CarShell pre-warm), so the first grid tap is quick. */
+    fun prewarm() { val all = GridEntries.all(ctx, shell, everything); rebuild(all); builtSig = all.joinToString("|") { it.id + "=" + it.label } }
+
+    private fun rebuild(all: List<GridEntry> = GridEntries.all(ctx, shell, everything)) {
+        builtSig = null   // filtered or changed tiles: the next shown() builds again
         // letter chips: only letters that exist, "Alle" first
         letters.removeAllViews()
         val firsts = all.map { it.label.firstOrNull()?.uppercaseChar() ?: '#' }.distinct().sorted()

@@ -51,13 +51,14 @@ class CarDisplay(
     val width get() = config.width
     val height get() = config.height
     private val displayDpi get() = if (width >= 1920) 240 else config.dpi
-    private val encFps get() = config.fps.coerceIn(1, 30)
+    private val encFps get() = config.fps.coerceIn(1, maxFps)
 
     fun start() {
         running = true
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, if (width * height > 1_000_000) 6_000_000 else 3_000_000)
+            // 18.12.: 60 fps over the dongle (PC-measured: 60 fps in motion, no drops) — more bits so motion stays sharp
+            setInteger(MediaFormat.KEY_BIT_RATE, (if (width * height > 1_000_000) 6_000_000 else 3_000_000) * (if (encFps > 30) 5 else 3) / 3)
             // at most 30 fps even when the head unit asks for 60 (18.12. in the car: 60 fps of repeated
             // frames swamped the dongle → radio USB link, picture, touch and sound 20 s behind)
             setInteger(MediaFormat.KEY_FRAME_RATE, encFps)
@@ -181,10 +182,12 @@ class CarDisplay(
         display = null; codec = null
     }
 
-    private companion object {
+    companion object {
         // Forced-redraw heartbeat when the UI is idle. Far slower than the frame rate; the encoder
         // resends frames meanwhile, so the stream stays alive without re-drawing a static screen.
         const val HEARTBEAT_MS = 1000L
+        /** encoder frame-rate cap (the head unit may ask for more) */
+        @Volatile var maxFps = 60
         const val FLAG_DESTROY_CONTENT_ON_REMOVAL = 1 shl 8   // same as screen/DisplayHost
     }
 }
