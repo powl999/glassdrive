@@ -147,6 +147,11 @@ class Settings(ctx: Context) {
         get() = p.getString(K_LAST_MEDIA, "") ?: ""
         set(v) = p.edit().putString(K_LAST_MEDIA, v).apply()
 
+    /** Apps that ever had the active media session: the music apps Paul really uses (music card). */
+    var playedMedia: Set<String>
+        get() = p.getStringSet("playedMedia", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("playedMedia", v).apply()
+
     /** Bluetooth MAC of the radio registered as companion device (auto start), empty = none. */
     var companionMac: String
         get() = p.getString(K_COMPANION, "") ?: ""

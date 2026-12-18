@@ -179,10 +179,11 @@ class MusicPage(private val shell: CarShell) : CarPage {
     private fun sourceList(inSheet: Boolean = false): View {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dp(Space.M), ctx.dp(Space.L), ctx.dp(Space.M), ctx.dp(Space.L)) }
         col.addView(Label(ctx, Tokens.Type.HEADLINE).apply { text = if (inSheet) "Musik-App wählen" else "Womit soll es losgehen?"; setPadding(ctx.dp(Space.S), 0, 0, ctx.dp(Space.S)) })
-        val apps = MediaApps.list(ctx)
+        // real players first (same order as the music card), the rest of the media browsers below
+        val apps = MediaApps.suggested(ctx, 99).let { s -> s + MediaApps.list(ctx).filter { it !in s } }
         if (apps.isEmpty()) col.addView(emptyState(ctx, R.drawable.gd_music, "Keine Musik-App", "Auf dem Handy ist keine App mit Medien-Steuerung installiert."))
         for (a in apps) {
-            val icon = AppIcon(ctx, 40).apply { set(a.icon?.let { AppIcon.Source.App(it) } ?: AppIcon.Source.Letter(a.label)) }
+            val icon = AppIcon(ctx, 48).apply { set(a.icon?.let { AppIcon.Source.App(it) } ?: AppIcon.Source.Letter(a.label)) }
             val row = ListRow(ctx, null, a.label, if (a.pkg == MediaHub.now?.pkg) "läuft gerade" else null, null) { MediaHub.playFrom(a); shell.closeSheet() }
             row.addView(icon, 0, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ctx.dp(Space.M) })
             col.addView(row)

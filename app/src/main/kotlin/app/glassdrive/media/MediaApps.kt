@@ -30,6 +30,36 @@ object MediaApps {
 
     fun find(ctx: Context, pkg: String): App? = list(ctx).firstOrNull { it.pkg == pkg }
 
+    /**
+     * Suggestions for "no music yet": the last player first, then apps that ever played (MediaHub
+     * remembers them), then by use over the last two weeks. Apps that merely offer a media browser
+     * (Google app, messengers, comics) are left out unless they really played something.
+     */
+    fun suggested(ctx: Context, n: Int): List<App> {
+        val s = app.glassdrive.GdApp.of(ctx).settings
+        val last = s.lastMediaPackage; val played = s.playedMedia
+        val usage = runCatching {
+            val um = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+            val now = System.currentTimeMillis()
+            um.queryAndAggregateUsageStats(now - 14 * 86_400_000L, now).mapValues { it.value.totalTimeInForeground }
+        }.getOrDefault(emptyMap())
+        val pm = ctx.packageManager
+        fun musicLike(a: App): Boolean {
+            if (a.pkg == last || a.pkg in played) return true
+            if (a.pkg in NOT_SUGGESTED) return false
+            val cat = runCatching { pm.getApplicationInfo(a.pkg, 0).category }.getOrDefault(-1)
+            return cat != android.content.pm.ApplicationInfo.CATEGORY_SOCIAL && cat != android.content.pm.ApplicationInfo.CATEGORY_NEWS &&
+                cat != android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY && cat != android.content.pm.ApplicationInfo.CATEGORY_IMAGE
+        }
+        return list(ctx).filter(::musicLike)
+            .sortedWith(compareByDescending<App> { it.pkg == last }.thenByDescending { it.pkg in played }.thenByDescending { usage[it.pkg] ?: 0L })
+            .take(n)
+    }
+
+    /** Offer a media browser but are no music players (seen 18.12. on the music card: Google, Telegram, WEBTOON). */
+    private val NOT_SUGGESTED = setOf("com.google.android.googlequicksearchbox", "org.telegram.messenger",
+        "org.thunderdog.challegram", "com.naver.linewebtoon", "com.whatsapp", "com.google.android.gm")
+
     /** System services that offer a media browser but are not music sources (Bluetooth audio from another device). */
     private val NOT_MUSIC = setOf("com.android.bluetooth", "com.google.android.bluetooth")
 }

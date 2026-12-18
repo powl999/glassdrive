@@ -145,7 +145,7 @@ object MediaHub {
         controller?.unregisterCallback(cb)
         controller = c
         c?.registerCallback(cb, main)
-        if (c != null) ctx?.let { GdApp.of(it).settings.lastMediaPackage = c.packageName }
+        if (c != null) ctx?.let { val s = GdApp.of(it).settings; s.lastMediaPackage = c.packageName; if (c.packageName !in s.playedMedia) s.playedMedia = s.playedMedia + c.packageName }
         refresh()
     }
 

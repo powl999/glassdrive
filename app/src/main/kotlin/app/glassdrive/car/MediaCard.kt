@@ -176,10 +176,13 @@ class MediaCard(private val shell: CarShell) : FrameLayout(shell.context) {
             return
         }
         empty.addView(Label(ctx, Tokens.Type.HEADLINE).apply { gravity = Gravity.CENTER; text = "Keine Musik" }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = ctx.dp(Space.M) })
-        val last = GdApp.of(ctx).settings.lastMediaPackage
-        for (a in MediaApps.list(ctx).sortedByDescending { it.pkg == last }.take(3))
-            empty.addView(GlassButton(ctx, R.drawable.gd_play, a.label) { MediaHub.playFrom(a); shell.openSideApp(a.pkg) },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(Space.S) })
+        // the player's own icon instead of a generic play symbol: recognisable at a glance
+        for (a in MediaApps.suggested(ctx, 3)) {
+            val b = GlassButton(ctx, null, a.label) { MediaHub.playFrom(a); shell.openSideApp(a.pkg) }
+            val icon = AppIcon(ctx, Tokens.IconSize.L).apply { set(a.icon?.let { AppIcon.Source.App(it) } ?: AppIcon.Source.Letter(a.label)) }
+            b.addView(icon, 0, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ctx.dp(Space.S) })
+            empty.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(Space.S) })
+        }
     }
 
     private fun fmt(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
