@@ -190,7 +190,7 @@ class DongleService : Service() {
                     ch.write(WirelessBootstrap.INFO_REQUEST); continue
                 }
                 L.i("dongle", "HU silent: using the Wi-Fi data of the last session")
-                connectAndProject(ch, cached, t0); return
+                connectAndProject(ch, cached, t0, fromCache = true); return
             }
             if (!waitFor(input, 20000)) { L.i("dongle", "HU silent for 20 s, reconnecting"); return }
             val m = ch.read()
@@ -220,7 +220,7 @@ class DongleService : Service() {
     }
 
     /** Joins the head unit's Wi-Fi, opens TCP (with retries: the dongle's server may not listen yet, 18.12. ECONNREFUSED) and runs AAP. */
-    private fun connectAndProject(ch: WirelessBootstrap.Channel, info: WirelessBootstrap.WifiInfo, target: WirelessBootstrap.Target?) {
+    private fun connectAndProject(ch: WirelessBootstrap.Channel, info: WirelessBootstrap.WifiInfo, target: WirelessBootstrap.Target?, fromCache: Boolean = false) {
         val network = joinWifi(info, target)
         val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
         L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
@@ -230,7 +230,11 @@ class DongleService : Service() {
             try { s.connect(InetSocketAddress(t.ip, t.port), 5000); sock = s; break }
             catch (e: java.io.IOException) {
                 runCatching { s.close() }
-                if (attempt == 6 || !running) throw e
+                if (attempt == 6 || !running) {
+                    // dongle powered but no radio session (refused): stop joining its Wi-Fi blindly for a while
+                    if (fromCache && ++refusedInRow >= 3) { cacheOffUntil = System.currentTimeMillis() + 120_000; refusedInRow = 0; L.i("dongle", "no radio behind the dongle for a while, waiting for it to answer") }
+                    throw e
+                }
                 L.i("dongle", "TCP attempt $attempt: ${e.message}, retrying")
                 Thread.sleep(1500)
             }
@@ -239,6 +243,7 @@ class DongleService : Service() {
         conn.soTimeout = 3000
         if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
         ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
+        refusedInRow = 0
         L.i("dongle", "TCP connected, starting AAP")
         Status.set(Status.State.HANDSHAKE, "Dongle: ${t.ip}:${t.port}")
         // keep serving the Bluetooth channel during the session (the HU pings over it)
@@ -260,7 +265,11 @@ class DongleService : Service() {
         .putString("$hu.ssid", i.ssid).putString("$hu.key", i.key).putString("$hu.bssid", i.bssid)
         .putLong("$hu.sec", i.securityMode).putLong("$hu.ap", i.apType).apply()
 
+    @Volatile private var cacheOffUntil = 0L
+    @Volatile private var refusedInRow = 0
+
     private fun cachedInfo(hu: String): WirelessBootstrap.WifiInfo? {
+        if (System.currentTimeMillis() < cacheOffUntil) return null
         val p = prefs()
         val ssid = p.getString("$hu.ssid", null) ?: return null
         val key = p.getString("$hu.key", null) ?: return null
@@ -366,7 +375,7 @@ class DongleService : Service() {
         val c = cachedInfo(hu) ?: return
         if (!MapsHost.permitted) return
         val bssid = c.bssid?.let { " -b $it" } ?: ""
-        MapsHost.shell("cmd wifi connect-network '${c.ssid}' wpa2 '${c.key}'$bssid")
+        MapsHost.shell("cmd wifi connect-network '${c.ssid}' wpa2 '${c.key}'$bssid"); joinedSsid = c.ssid
         preJoined = c.ssid; preJoinedAt = System.currentTimeMillis()
         L.i("dongle", "pre-joining the dongle's Wi-Fi")
     }
@@ -378,7 +387,7 @@ class DongleService : Service() {
         // request below then just binds to the already-connected network without a dialog.
         if (MapsHost.permitted) {
             val bssid = info.bssid?.let { " -b $it" } ?: ""
-            if (preJoined != info.ssid || System.currentTimeMillis() - preJoinedAt > 10_000) MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid")
+            if (preJoined != info.ssid || System.currentTimeMillis() - preJoinedAt > 10_000) { MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid"); joinedSsid = info.ssid }
             // the dongle's Wi-Fi has no internet: keep Android from switching back to a saved network
             // with internet mid-drive (18.12.: home Wi-Fi took over after 18 s, CMD_UNWANTED_NETWORK)
             MapsHost.shell("cmd wifi set-network-selection-config enabled enabled -a 2"); selectionPinned = true
@@ -418,7 +427,16 @@ class DongleService : Service() {
         if (selectionPinned && MapsHost.permitted) { MapsHost.shell("cmd wifi set-network-selection-config enabled enabled -a 0"); selectionPinned = false }
         wifiCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         wifiCallback = null
+        // leave the dongle's Wi-Fi after the session (18.12.: the phone stayed on AutoKit-… without
+        // internet until the dongle was unplugged); the next session joins again via preJoin/joinWifi
+        val ssid = joinedSsid
+        if (ssid != null && MapsHost.permitted) {
+            joinedSsid = null; preJoined = null
+            val q = ssid.replace("'", "")
+            MapsHost.shell("for id in \$(cmd wifi list-networks | awk -v s='$q' '\$2==s{print \$1}'); do cmd wifi forget-network \$id; done")
+        }
     }
+    @Volatile private var joinedSsid: String? = null
 
     private fun notification(text: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
