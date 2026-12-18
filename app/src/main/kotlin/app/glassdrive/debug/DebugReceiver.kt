@@ -20,6 +20,12 @@ import kotlin.concurrent.thread
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
+        // log copy works in release too (only adb/system hold DUMP; the log holds no content by design)
+        if (i.getStringExtra("do") == "logcopy") {
+            val out = ctx.getExternalFilesDir(null) ?: return
+            for (n in listOf("glassdrive.old.log", "glassdrive.log")) java.io.File(ctx.filesDir, n).takeIf { it.exists() }?.copyTo(java.io.File(out, n), overwrite = true)
+            resultData = "copied to ${out.path}"; return
+        }
         if (!BuildConfig.DEBUG) return
         val s = GdApp.of(ctx).settings
         val cmd = i.getStringExtra("do") ?: return

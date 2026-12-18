@@ -166,11 +166,26 @@ class DongleService : Service() {
         var target: WirelessBootstrap.Target? = null
         var versionDone = false
         var infoRequested = false
+        var asks = 0
         while (true) {
             if (versionDone && !infoRequested && !waitFor(input, 5000)) {
                 L.i("dongle", "HU silent, asking for Wi-Fi info")
                 ch.write(WirelessBootstrap.INFO_REQUEST); infoRequested = true
                 continue
+            }
+            // 18.12.: after a start request the dongle sometimes never answers the info request.
+            // Ask once more; then go on with the Wi-Fi data it gave last time (its hotspot is fixed).
+            val t0 = target
+            if (t0 != null && !waitFor(input, 4000)) {
+                val cached = cachedInfo(hu)
+                asks++
+                if (asks == 1 || cached == null) {
+                    if (asks > 4) { L.i("dongle", "HU silent after start request, reconnecting"); return }
+                    L.i("dongle", "HU silent after start request, asking for Wi-Fi info again")
+                    ch.write(WirelessBootstrap.INFO_REQUEST); continue
+                }
+                L.i("dongle", "HU silent after start request: using the Wi-Fi data of the last session")
+                connectAndProject(ch, cached, t0); return
             }
             if (!waitFor(input, 20000)) { L.i("dongle", "HU silent for 20 s, reconnecting"); return }
             val m = ch.read()
@@ -185,26 +200,8 @@ class DongleService : Service() {
                 WirelessBootstrap.INFO_RESPONSE -> {
                     val info = WirelessBootstrap.parseInfo(m.payload)
                     L.i("dongle", "HU Wi-Fi: ssid=${info.ssid} key=${info.key.length} chars bssid=${info.bssid} security=${info.securityMode} ap=${info.apType}")
-                    val network = joinWifi(info)
-                    val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
-                    L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
-                    val sock = network.socketFactory.createSocket()
-                    sock.connect(InetSocketAddress(t.ip, t.port), 5000)
-                    sock.soTimeout = 3000
-                    if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
-                    ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
-                    L.i("dongle", "TCP connected, starting AAP")
-                    Status.set(Status.State.HANDSHAKE, "Dongle: ${t.ip}:${t.port}")
-                    // keep serving the Bluetooth channel during the session (the HU pings over it)
-                    thread(name = "rfcomm-keepalive", isDaemon = true) {
-                        runCatching {
-                            while (true) {
-                                val r = ch.read()
-                                if (r.id == WirelessBootstrap.PING_REQUEST) ch.write(WirelessBootstrap.PING_RESPONSE, r.payload)
-                            }
-                        }.onFailure { L.i("dongle", "RFCOMM keepalive ended: ${it.message}") }
-                    }
-                    sock.use { project(it) }
+                    saveInfo(hu, info)
+                    connectAndProject(ch, info, target)
                     return
                 }
                 WirelessBootstrap.VERSION_REQUEST -> {
@@ -215,6 +212,54 @@ class DongleService : Service() {
                 else -> L.i("dongle", "RFCOMM message ${m.id}: ${m.payload.toHex()}")
             }
         }
+    }
+
+    /** Joins the head unit's Wi-Fi, opens TCP (with retries: the dongle's server may not listen yet, 18.12. ECONNREFUSED) and runs AAP. */
+    private fun connectAndProject(ch: WirelessBootstrap.Channel, info: WirelessBootstrap.WifiInfo, target: WirelessBootstrap.Target?) {
+        val network = joinWifi(info)
+        val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
+        L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
+        var sock: java.net.Socket? = null
+        for (attempt in 1..6) {
+            val s = network.socketFactory.createSocket()
+            try { s.connect(InetSocketAddress(t.ip, t.port), 5000); sock = s; break }
+            catch (e: java.io.IOException) {
+                runCatching { s.close() }
+                if (attempt == 6 || !running) throw e
+                L.i("dongle", "TCP attempt $attempt: ${e.message}, retrying")
+                Thread.sleep(1500)
+            }
+        }
+        val conn = sock ?: return
+        conn.soTimeout = 3000
+        if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
+        ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
+        L.i("dongle", "TCP connected, starting AAP")
+        Status.set(Status.State.HANDSHAKE, "Dongle: ${t.ip}:${t.port}")
+        // keep serving the Bluetooth channel during the session (the HU pings over it)
+        thread(name = "rfcomm-keepalive", isDaemon = true) {
+            runCatching {
+                while (true) {
+                    val r = ch.read()
+                    if (r.id == WirelessBootstrap.PING_REQUEST) ch.write(WirelessBootstrap.PING_RESPONSE, r.payload)
+                }
+            }.onFailure { L.i("dongle", "RFCOMM keepalive ended: ${it.message}") }
+        }
+        conn.use { project(it) }
+    }
+
+    private fun prefs() = getSharedPreferences("dongle", MODE_PRIVATE)
+
+    /** Last Wi-Fi data per head unit (its hotspot does not change); stays on the phone, never logged. */
+    private fun saveInfo(hu: String, i: WirelessBootstrap.WifiInfo) = prefs().edit()
+        .putString("$hu.ssid", i.ssid).putString("$hu.key", i.key).putString("$hu.bssid", i.bssid)
+        .putLong("$hu.sec", i.securityMode).putLong("$hu.ap", i.apType).apply()
+
+    private fun cachedInfo(hu: String): WirelessBootstrap.WifiInfo? {
+        val p = prefs()
+        val ssid = p.getString("$hu.ssid", null) ?: return null
+        val key = p.getString("$hu.key", null) ?: return null
+        return WirelessBootstrap.WifiInfo(ssid, key, p.getString("$hu.bssid", null), p.getLong("$hu.sec", 8), p.getLong("$hu.ap", 0))
     }
 
     @Volatile private var lastGoodSession = 0L

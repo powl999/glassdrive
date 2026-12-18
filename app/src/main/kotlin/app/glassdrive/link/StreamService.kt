@@ -71,6 +71,12 @@ class StreamService : Service(), PhoneSession.Listener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopLink(); stopSelf(); return START_NOT_STICKY }
         startForeground(NOTIF_ID, notification(getString(R.string.status_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        // Dongle mode owns the phone's Wi-Fi. Whoever started us directly (the alarm after the Shizuku
+        // restart, a sticky restart) is handed to the dongle service (18.12.: both fought over Wi-Fi).
+        if (GdApp.of(this).settings.dongleMode) {
+            L.i("service", "dongle mode on: handing over to the dongle (${intent?.getStringExtra(EXTRA_REASON)})")
+            DongleService.start(this); stopLink(); stopSelf(); return START_NOT_STICKY
+        }
         if (!wanted) startLink(intent?.getStringExtra(EXTRA_REASON) ?: "start")
         return START_STICKY
     }
