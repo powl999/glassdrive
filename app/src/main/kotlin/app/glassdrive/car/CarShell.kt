@@ -210,7 +210,9 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         },
             LinearLayout.LayoutParams(c.dp(mic), c.dp(mic)).apply { bottomMargin = gap })
         // the app grid ("launcher"), at the bottom like in Android Auto
-        val apps = roundButton(c, R.drawable.gd_grid, small, GlassButton.Style.QUIET) { show(PAGE_APPS) }
+        val apps = roundButton(c, R.drawable.gd_grid, small, GlassButton.Style.QUIET) { gridTap() }.apply {
+            pressable(glass, onLongClick = { show(PAGE_APPS) }) { gridTap() }
+        }
         railButtons[PAGE_APPS] = apps
         col.addView(apps, LinearLayout.LayoutParams(c.dp(small), c.dp(small)).apply { bottomMargin = c.dp(Space.XS) })
         // back to the radio's own launcher (NeoKit: speed, apps, sound) - AA's "exit" button
@@ -490,6 +492,25 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
         big?.let { closeApp(it) }
         side?.takeIf { it != big }?.let { closeApp(it) }
     }
+
+    /**
+     * Grid button like Android Auto's dashboard button (Paul 18.12.): on the start page it switches
+     * between the map in full screen and map + music card (an app beside the map folds away too);
+     * in the grid it goes back to the map; anywhere else it opens the grid. Long press: always the grid.
+     */
+    private fun gridTap() {
+        when {
+            current == PAGE_APPS -> goHome()
+            current == PAGE_HOME && (sideApp != null || !cardHidden) -> {
+                if (sideApp != null) closeSideApp()
+                cardHidden = true; layoutSide()
+                if (!gridHintShown) { gridHintShown = true; hint("Karte im Vollbild · lang drücken: alle Apps", R.drawable.gd_grid) }
+            }
+            current == PAGE_HOME -> { cardHidden = false; layoutSide() }
+            else -> show(PAGE_APPS)
+        }
+    }
+    private var gridHintShown = false
 
     private fun railTap(id: String) {
         app.glassdrive.util.L.i("shell", "rail tap $id on $current side=$sideApp")
