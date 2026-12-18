@@ -51,19 +51,25 @@ class CarDisplay(
     val width get() = config.width
     val height get() = config.height
     private val displayDpi get() = if (width >= 1920) 240 else config.dpi
+    private val encFps get() = config.fps.coerceIn(1, 30)
 
     fun start() {
         running = true
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, if (width * height > 1_000_000) 6_000_000 else 3_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, config.fps)
+            // at most 30 fps even when the head unit asks for 60 (18.12. in the car: 60 fps of repeated
+            // frames swamped the dongle → radio USB link, picture, touch and sound 20 s behind)
+            setInteger(MediaFormat.KEY_FRAME_RATE, encFps)
+            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, encFps.toFloat())
             // 2 s between forced keyframes: fewer bitrate spikes than 1 s; focus regain / a
             // dropped frame still forces a sync frame via keyFrame(), so recovery stays instant.
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
             setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000L / config.fps)
+            // a still screen is repeated only 5× a second (keeps the stream alive, not the link busy);
+            // Android Auto itself sends nothing while nothing changes
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 200_000L)
             setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
             // real-time screen mirroring: steady bitrate (no VBR spikes over the AAP link) and the
             // encoder's low-latency path (no reordering/lookahead buffering) cut end-to-end lag.
