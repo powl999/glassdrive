@@ -49,6 +49,14 @@ object CarAudio {
         if (projection != null) { go(); return }
         pending = go
         if (MapsHost.permitted) {
+            // order as in AudioCapture (18.12.: the other way round Android 17 refused the projection
+            // and a consent dialog popped up on the phone instead): allow PROJECT_MEDIA, become a
+            // media-projection foreground service, only then create the projection
+            runCatching {
+                MapsHost.shellSync("appops set ${service.packageName} PROJECT_MEDIA allow")
+                service.startForeground(1, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            }.onFailure { log("car audio fgs: $it") }
             shizukuProjection(service)?.let { mp ->
                 mp.registerCallback(object : MediaProjection.Callback() { override fun onStop() { projection = null; stop() } }, Handler(Looper.getMainLooper()))
                 projection = mp
@@ -83,7 +91,7 @@ object CarAudio {
         val ctor = MediaProjection::class.java.declaredConstructors.first { c -> c.parameterTypes.any { it == ipCls } }
         ctor.isAccessible = true
         (if (ctor.parameterCount == 2) ctor.newInstance(ctx, ip) else ctor.newInstance(ctx, ip, null)) as MediaProjection
-    }.onFailure { log("car audio shizuku projection: $it") }.getOrNull()
+    }.onFailure { log("car audio shizuku projection: ${it.cause ?: it}") }.getOrNull()
 
     internal fun granted(activity: Activity, code: Int, data: Intent?) {
         if (code != Activity.RESULT_OK || data == null) { log("car audio: capture not allowed"); pending = null; return }

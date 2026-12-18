@@ -176,15 +176,15 @@ class DongleService : Service() {
             // 18.12.: after a start request the dongle sometimes never answers the info request.
             // Ask once more; then go on with the Wi-Fi data it gave last time (its hotspot is fixed).
             val t0 = target
-            if (t0 != null && !waitFor(input, 4000)) {
+            if ((t0 != null || infoRequested) && !waitFor(input, 4000)) {
                 val cached = cachedInfo(hu)
                 asks++
                 if (asks == 1 || cached == null) {
-                    if (asks > 4) { L.i("dongle", "HU silent after start request, reconnecting"); return }
-                    L.i("dongle", "HU silent after start request, asking for Wi-Fi info again")
+                    if (asks > 4) { L.i("dongle", "HU silent, reconnecting"); return }
+                    L.i("dongle", "HU silent, asking for Wi-Fi info again")
                     ch.write(WirelessBootstrap.INFO_REQUEST); continue
                 }
-                L.i("dongle", "HU silent after start request: using the Wi-Fi data of the last session")
+                L.i("dongle", "HU silent: using the Wi-Fi data of the last session")
                 connectAndProject(ch, cached, t0); return
             }
             if (!waitFor(input, 20000)) { L.i("dongle", "HU silent for 20 s, reconnecting"); return }
@@ -216,7 +216,7 @@ class DongleService : Service() {
 
     /** Joins the head unit's Wi-Fi, opens TCP (with retries: the dongle's server may not listen yet, 18.12. ECONNREFUSED) and runs AAP. */
     private fun connectAndProject(ch: WirelessBootstrap.Channel, info: WirelessBootstrap.WifiInfo, target: WirelessBootstrap.Target?) {
-        val network = joinWifi(info)
+        val network = joinWifi(info, target)
         val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
         L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
         var sock: java.net.Socket? = null
@@ -310,7 +310,34 @@ class DongleService : Service() {
         }
     }
 
-    private fun joinWifi(info: WirelessBootstrap.WifiInfo): Network {
+    /** Waits for the Wi-Fi network the shell joined and keeps it wanted until [releaseWifi]. */
+    private fun holdJoinedWifi(target: WirelessBootstrap.Target?): Network {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val result = CompletableFuture<Network>()
+        val prefix = target?.ip?.substringBeforeLast('.')?.plus(".")
+        fun check(n: Network) {
+            val lp = cm.getLinkProperties(n) ?: return
+            val caps = cm.getNetworkCapabilities(n) ?: return
+            val v4 = lp.linkAddresses.mapNotNull { it.address.hostAddress }.filter { '.' in it }
+            val ok = if (prefix != null) v4.any { it.startsWith(prefix) }
+                     else v4.isNotEmpty() && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            if (ok) result.complete(n)
+        }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = check(network)
+            override fun onLinkPropertiesChanged(network: Network, lp: android.net.LinkProperties) = check(network)
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = check(network)
+        }
+        wifiCallback = cb
+        cm.requestNetwork(request, cb)
+        return result.get(60, TimeUnit.SECONDS)
+    }
+
+    private fun joinWifi(info: WirelessBootstrap.WifiInfo, target: WirelessBootstrap.Target?): Network {
         // With Shizuku, join the dongle's Wi-Fi over the shell first. A plain WifiNetworkSpecifier
         // request pops the system "connect to AutoKit-…?" dialog on every drive (and its first scan
         // is often empty); joining via `cmd wifi connect-network` is silent, and the specifier
@@ -318,6 +345,13 @@ class DongleService : Service() {
         if (MapsHost.permitted) {
             val bssid = info.bssid?.let { " -b $it" } ?: ""
             MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid")
+            // the dongle's Wi-Fi has no internet: keep Android from switching back to a saved network
+            // with internet mid-drive (18.12.: home Wi-Fi took over after 18 s, CMD_UNWANTED_NETWORK)
+            MapsHost.shell("cmd wifi set-network-selection-config enabled enabled -a 2"); selectionPinned = true
+            // No specifier request on top (18.12.): Android served it with a SECOND station connecting to
+            // the same dongle after ~20 s, which knocked the running session off. Instead hold the
+            // shell-joined network with a plain Wi-Fi request, picked by its subnet / missing internet.
+            return holdJoinedWifi(target)
         }
         val spec = WifiNetworkSpecifier.Builder().setSsid(info.ssid).setWpa2Passphrase(info.key).apply {
             info.bssid?.let { b -> runCatching { setBssid(MacAddress.fromString(b)) } }
@@ -344,7 +378,10 @@ class DongleService : Service() {
             ?: lp?.dhcpServerAddress?.hostAddress ?: error("no gateway on head unit Wi-Fi")
     }
 
+    @Volatile private var selectionPinned = false
+
     private fun releaseWifi() {
+        if (selectionPinned && MapsHost.permitted) { MapsHost.shell("cmd wifi set-network-selection-config enabled enabled -a 0"); selectionPinned = false }
         wifiCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         wifiCallback = null
     }
