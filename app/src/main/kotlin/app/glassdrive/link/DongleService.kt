@@ -82,6 +82,7 @@ class DongleService : Service() {
             CarAudio.restorePhone(this)   // after a crash mid-drive
             running = true
             Status.set(Status.State.CONNECTING, "Dongle (AAP)")
+            registerReceiver(aclReceiver, android.content.IntentFilter(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED))
             thread(name = "dongle") { listenLoop() }
             thread(name = "dhu-link") { dhuLoop() }
         }
@@ -90,6 +91,8 @@ class DongleService : Service() {
 
     override fun onDestroy() {
         running = false
+        runCatching { unregisterReceiver(aclReceiver) }
+        synchronized(wake) { woken = true; wake.notifyAll() }
         runCatching { serverSocket?.close() }
         releaseWifi()
         wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
@@ -124,6 +127,7 @@ class DongleService : Service() {
                     bt.connect()
                     wakeLock?.acquire(4 * 3_600_000L)
                     L.i("dongle", "RFCOMM connected: ${device.name} ${device.address}")
+                    preJoin(device.name ?: "")
                     Status.set(Status.State.HANDSHAKE, "Dongle: ${device.name ?: "Auto"}")
                     bt.use { bootstrap(WirelessBootstrap.Channel(it.inputStream, it.outputStream), it.inputStream, device.name ?: "") }
                     delay = 2500L
@@ -138,7 +142,7 @@ class DongleService : Service() {
             val recentGood = System.currentTimeMillis() - lastGoodSession < RECENT_SESSION_MS
             delay = nextReconnectDelay(recentGood, delay)
             Status.retryInMs = delay
-            Thread.sleep(delay)
+            synchronized(wake) { if (!woken) wake.wait(delay); woken = false }
         }
     }
 
@@ -168,7 +172,8 @@ class DongleService : Service() {
         var infoRequested = false
         var asks = 0
         while (true) {
-            if (versionDone && !infoRequested && !waitFor(input, 5000)) {
+            // 18.12.: the dongle often stays silent after RFCOMM (no version request): ask after 1.5 s
+            if (!infoRequested && !waitFor(input, if (versionDone) 1000 else 1500)) {
                 L.i("dongle", "HU silent, asking for Wi-Fi info")
                 ch.write(WirelessBootstrap.INFO_REQUEST); infoRequested = true
                 continue
@@ -176,7 +181,7 @@ class DongleService : Service() {
             // 18.12.: after a start request the dongle sometimes never answers the info request.
             // Ask once more; then go on with the Wi-Fi data it gave last time (its hotspot is fixed).
             val t0 = target
-            if ((t0 != null || infoRequested) && !waitFor(input, 4000)) {
+            if ((t0 != null || infoRequested) && !waitFor(input, if (cachedInfo(hu) != null) 1500 else 4000)) {
                 val cached = cachedInfo(hu)
                 asks++
                 if (asks == 1 || cached == null) {
@@ -337,6 +342,35 @@ class DongleService : Service() {
         return result.get(60, TimeUnit.SECONDS)
     }
 
+    private val wake = Object()
+    private var woken = false
+
+    /** Car switched on: the dongle's Bluetooth connects to the phone; try at once instead of after the backoff. */
+    private val aclReceiver = object : android.content.BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(c: Context, i: Intent) {
+            val d = i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java) ?: return
+            val name = runCatching { d.name }.getOrNull() ?: return
+            if (!name.contains("auto", ignoreCase = true)) return
+            L.i("dongle", "Bluetooth connected: $name, trying now")
+            synchronized(wake) { woken = true; wake.notifyAll() }
+        }
+    }
+
+    @Volatile private var preJoined: String? = null
+    @Volatile private var preJoinedAt = 0L
+
+    /** Joins the dongle's Wi-Fi with last session's data right after RFCOMM, while the bootstrap runs (~5 s saved). */
+    private fun preJoin(hu: String) {
+        preJoined = null
+        val c = cachedInfo(hu) ?: return
+        if (!MapsHost.permitted) return
+        val bssid = c.bssid?.let { " -b $it" } ?: ""
+        MapsHost.shell("cmd wifi connect-network '${c.ssid}' wpa2 '${c.key}'$bssid")
+        preJoined = c.ssid; preJoinedAt = System.currentTimeMillis()
+        L.i("dongle", "pre-joining the dongle's Wi-Fi")
+    }
+
     private fun joinWifi(info: WirelessBootstrap.WifiInfo, target: WirelessBootstrap.Target?): Network {
         // With Shizuku, join the dongle's Wi-Fi over the shell first. A plain WifiNetworkSpecifier
         // request pops the system "connect to AutoKit-…?" dialog on every drive (and its first scan
@@ -344,7 +378,7 @@ class DongleService : Service() {
         // request below then just binds to the already-connected network without a dialog.
         if (MapsHost.permitted) {
             val bssid = info.bssid?.let { " -b $it" } ?: ""
-            MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid")
+            if (preJoined != info.ssid || System.currentTimeMillis() - preJoinedAt > 10_000) MapsHost.shell("cmd wifi connect-network '${info.ssid}' wpa2 '${info.key}'$bssid")
             // the dongle's Wi-Fi has no internet: keep Android from switching back to a saved network
             // with internet mid-drive (18.12.: home Wi-Fi took over after 18 s, CMD_UNWANTED_NETWORK)
             MapsHost.shell("cmd wifi set-network-selection-config enabled enabled -a 2"); selectionPinned = true
