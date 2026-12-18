@@ -107,6 +107,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         var unacked: Int = 0,
         var max: Int = 4,
         var started: Boolean = false,
+        var configured: Boolean = false,
         var sent: Long = 0,
         val pending: java.util.ArrayDeque<AudioPacket> = java.util.ArrayDeque(),
     )
@@ -127,9 +128,11 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val st = synchronized(audioStates) { audioStates.getOrPut(sink.channel) { AudioState() } }
         when (type) {
             Msg.CONFIG -> {
-                synchronized(audioStates) { st.max = f.num(2).takeIf { it > 0 } ?: 4; st.started = true }
-                videoSession++
-                s.send(Msg.START, Pb.Writer().uint(1, videoSession.toLong()).uint(2, 0).toByteArray(), channel = sink.channel)
+                synchronized(audioStates) { st.max = f.num(2).takeIf { it > 0 } ?: 4; st.configured = true }
+                // 19.12.: a started guidance/system channel reaches the radio as "navigation speaking"
+                // (dongle: naviStart, never a stop) and NeoKit ducked the music to 30 % for the whole
+                // drive. Like Android Auto, only media starts now; the others start with their first sound.
+                if (startsAtSetup(sink.type)) startStream(sink.channel, st)
                 log("audio ch${sink.channel} type ${sink.type} ${sink.rate}/${sink.bits}/${sink.channels}: status ${f.num(1)} maxUnacked ${st.max}")
                 if (!focusRequested) { focusRequested = true; s.send(AapSession.Ctrl.AUDIO_FOCUS_REQUEST, Pb.Writer().uint(1, 1).toByteArray()) }
                 listener.onAudioReady(sink)
@@ -161,6 +164,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
     fun sendAudio(channel: Int, timestampUs: Long, pcm: ByteArray): Boolean {
         val st = synchronized(audioStates) { audioStates[channel] } ?: return false
         val packet = AudioPacket(timestampUs, pcm)
+        if (synchronized(audioStates) { st.configured && !st.started }) startStream(channel, st)
         synchronized(audioStates) {
             if (!st.started) return false
             if (st.unacked >= st.max) {
@@ -172,6 +176,12 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         }
         sendAudioPacket(channel, st, packet)
         return true
+    }
+
+    private fun startStream(channel: Int, st: AudioState) {
+        synchronized(audioStates) { if (st.started) return; st.started = true }
+        videoSession++
+        s.send(Msg.START, Pb.Writer().uint(1, videoSession.toLong()).uint(2, 0).toByteArray(), channel = channel)
     }
 
     private fun sendAudioPacket(channel: Int, st: AudioState, packet: AudioPacket) {
@@ -278,3 +288,7 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
 
     private fun List<Pb.Field>.num(n: Int) = (firstOrNull { it.number == n && it.wireType == 0 }?.varint ?: 0L).toInt()
 }
+
+/** AAP AudioStreamType: 1 guidance, 2 system, 3 media, 4 telephony. Only media plays from the start. */
+internal const val AUDIO_MEDIA = 3
+internal fun startsAtSetup(audioStreamType: Int) = audioStreamType == AUDIO_MEDIA

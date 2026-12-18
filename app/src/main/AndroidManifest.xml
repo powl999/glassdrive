@@ -56,6 +56,8 @@
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
     <queries>
+        <!-- VpnPause: Tailscale paused while the car is connected -->
+        <package android:name="com.tailscale.ipn" />
         <!-- music apps (media browser services) and the app grid -->
         <intent>
             <action android:name="android.media.browse.MediaBrowserService" />

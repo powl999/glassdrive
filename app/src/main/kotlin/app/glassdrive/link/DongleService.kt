@@ -226,6 +226,7 @@ class DongleService : Service() {
         val network = joinWifi(info, target)
         val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
         L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
+        VpnPause.clear(this)   // 19.12.: Tailscale refused the dongle socket (EPERM)
         var sock: java.net.Socket? = null
         // The dongle refuses until the radio app has opened it; at car start the radio boots slower than
         // the dongle, so keep trying on the joined Wi-Fi for up to 45 s (connects ~1.5 s after the radio is up)
@@ -464,6 +465,7 @@ class DongleService : Service() {
     @Volatile private var selectionPinned = false
 
     private fun releaseWifi() {
+        VpnPause.sessionEnded(this)
         if (selectionPinned && MapsHost.permitted) { MapsHost.shell("cmd wifi set-network-selection-config enabled enabled -a 0"); selectionPinned = false }
         wifiCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         wifiCallback = null

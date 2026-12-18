@@ -146,7 +146,8 @@ object CarAudio {
                         if (audible(buf, n)) { signal = true; log("car audio: signal after $chunks chunks") }
                         else if (chunks % 250 == 0) log("car audio: SILENT after $chunks chunks")
                     }
-                    attenuate(buf, n)
+                    // 19.12.: no headroom cut any more (was 3/4): Android Auto sends full level too, and the
+                    // radio's own volume and NeoKit's media gain are where loudness is set
                     if (!services.sendAudio(sink.channel, SystemClock.elapsedRealtimeNanos() / 1000, buf.copyOf(n)) && ++dropped % 500 == 0)
                         log("car audio: $dropped chunks dropped")
                 }
