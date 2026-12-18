@@ -58,7 +58,8 @@ object MediaApps {
 
     /** Offer a media browser but are no music players (seen 18.12. on the music card: Google, Telegram, WEBTOON). */
     private val NOT_SUGGESTED = setOf("com.google.android.googlequicksearchbox", "org.telegram.messenger",
-        "org.thunderdog.challegram", "com.naver.linewebtoon", "com.whatsapp", "com.google.android.gm")
+        "org.thunderdog.challegram", "com.naver.linewebtoon", "com.whatsapp", "com.google.android.gm",
+        "com.ss.android.ugc.tiktok.pro", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.instagram.android")
 
     /** System services that offer a media browser but are not music sources (Bluetooth audio from another device). */
     private val NOT_MUSIC = setOf("com.android.bluetooth", "com.google.android.bluetooth")

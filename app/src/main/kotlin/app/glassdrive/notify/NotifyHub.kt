@@ -50,6 +50,9 @@ object NotifyHub {
 
     private val main = Handler(Looper.getMainLooper())
     private var listener: NotificationListenerService? = null
+    /** Status from the system itself (network, USB, battery), never a message to read in the car. */
+    private val SYSTEM_PKGS = setOf("android", "com.android.systemui", "com.android.settings", "com.android.networkstack", "com.android.networkstack.tethering", "com.android.phone", "com.android.bluetooth", "com.google.android.networkstack")
+
     private val msgs = LinkedHashMap<String, Msg>()
     private val listeners = mutableListOf<() -> Unit>()
     private val bannerListeners = mutableListOf<(Msg) -> Unit>()
@@ -113,6 +116,8 @@ object NotifyHub {
             category = n.category, importance = importance,
             hasContent = title.isNotEmpty() || !text.isNullOrEmpty(),
         )
+        // Android itself (18.12.: "AutoKit-7548 has no internet access" as a banner in the car): no message
+        if (sbn.packageName in SYSTEM_PKGS) return null
         if (!NotifyRules.keep(facts)) { if (sbn.packageName == l.packageName) L.i("notify", "skip own #${sbn.id}: ${facts.copy(category = facts.category)}"); return null }
         val ctx: Context = l
         val pm = ctx.packageManager
