@@ -109,7 +109,16 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
         val pending: java.util.ArrayDeque<AudioPacket> = java.util.ArrayDeque(),
     )
     private val audioStates = HashMap<Int, AudioState>()
-    private val maxPendingAudio = 1 // Keep live audio current; queued PCM becomes audible lag.
+    // Waiting chunks (20 ms each) are merged into one packet on the next ack; beyond ~500 ms the
+    // oldest is dropped so a stalled link cannot build up lasting audio lag.
+    private val maxPendingAudio = 25
+    private val maxMergedAudio = 12
+    private fun concat(parts: List<AudioPacket>): ByteArray {
+        val out = ByteArray(parts.sumOf { it.pcm.size })
+        var o = 0
+        for (p in parts) { p.pcm.copyInto(out, o); o += p.pcm.size }
+        return out
+    }
     private var focusRequested = false
 
     private fun audio(sink: HeadUnit.Audio, type: Int, f: List<Pb.Field>, p: ByteArray) {
@@ -127,8 +136,13 @@ class AapServices(private val s: AapSession, private val log: (String) -> Unit, 
                 val ready = ArrayList<AudioPacket>()
                 synchronized(audioStates) {
                     st.unacked = (st.unacked - f.num(2).coerceAtLeast(1)).coerceAtLeast(0)
+                    // 18.12.: the dongle allows one unacked chunk and acks slower than 20 ms now and then;
+                    // send everything that waited as ONE packet instead of dropping (stutter in the car)
                     while (st.pending.isNotEmpty() && st.unacked < st.max) {
-                        ready += st.pending.removeFirst()
+                        val first = st.pending.removeFirst()
+                        val parts = arrayListOf(first)
+                        while (st.pending.isNotEmpty() && parts.size < maxMergedAudio) parts += st.pending.removeFirst()
+                        ready += if (parts.size == 1) first else AudioPacket(first.timestampUs, concat(parts))
                         st.unacked++
                     }
                 }

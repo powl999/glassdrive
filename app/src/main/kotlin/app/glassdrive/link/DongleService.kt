@@ -225,17 +225,25 @@ class DongleService : Service() {
         val t = target ?: WirelessBootstrap.Target(gateway(network), 54321)
         L.i("dongle", "Wi-Fi joined, connecting TCP ${t.ip}:${t.port}")
         var sock: java.net.Socket? = null
-        for (attempt in 1..6) {
+        // The dongle refuses until the radio app has opened it; at car start the radio boots slower than
+        // the dongle, so keep trying on the joined Wi-Fi for up to 45 s (connects ~1.5 s after the radio is up)
+        val giveUp = System.currentTimeMillis() + 45_000
+        val loopStart = System.currentTimeMillis()
+        var attempt = 0
+        while (sock == null) {
+            attempt++
             val s = network.socketFactory.createSocket()
-            try { s.connect(InetSocketAddress(t.ip, t.port), 5000); sock = s; break }
+            try { s.connect(InetSocketAddress(t.ip, t.port), 5000); sock = s }
             catch (e: java.io.IOException) {
                 runCatching { s.close() }
-                if (attempt == 6 || !running) {
-                    // dongle powered but no radio session (refused): stop joining its Wi-Fi blindly for a while
-                    if (fromCache && ++refusedInRow >= 3) { cacheOffUntil = System.currentTimeMillis() + 120_000; refusedInRow = 0; L.i("dongle", "no radio behind the dongle for a while, waiting for it to answer") }
+                // the dongle restarted (the radio app opening it resets it): this RFCOMM is dead, start over at once
+                if (aclAt > loopStart) { L.i("dongle", "dongle restarted, reconnecting"); throw e }
+                if (System.currentTimeMillis() > giveUp || !running) {
+                    // dongle powered but no radio behind it (PC, workshop): stop joining its Wi-Fi for a while
+                    if (fromCache) { cacheOffUntil = System.currentTimeMillis() + 120_000; L.i("dongle", "no radio behind the dongle for 45 s, waiting for it to answer") }
                     throw e
                 }
-                L.i("dongle", "TCP attempt $attempt: ${e.message}, retrying")
+                if (attempt == 1 || attempt % 10 == 0) L.i("dongle", "TCP attempt $attempt: ${e.message}, retrying")
                 Thread.sleep(1500)
             }
         }
@@ -243,7 +251,6 @@ class DongleService : Service() {
         conn.soTimeout = 3000
         if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
         ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
-        refusedInRow = 0
         L.i("dongle", "TCP connected, starting AAP")
         Status.set(Status.State.HANDSHAKE, "Dongle: ${t.ip}:${t.port}")
         // keep serving the Bluetooth channel during the session (the HU pings over it)
@@ -266,7 +273,6 @@ class DongleService : Service() {
         .putLong("$hu.sec", i.securityMode).putLong("$hu.ap", i.apType).apply()
 
     @Volatile private var cacheOffUntil = 0L
-    @Volatile private var refusedInRow = 0
 
     private fun cachedInfo(hu: String): WirelessBootstrap.WifiInfo? {
         if (System.currentTimeMillis() < cacheOffUntil) return null
@@ -311,6 +317,15 @@ class DongleService : Service() {
         })
         session.services = services
         radioLock.hold()   // the dongle's Wi-Fi must not enter power save mid-stream
+        // 18.12.: the dongle once opened audio but never the video channel (sound, black screen);
+        // only a new session cures that, and the phone cannot open channels itself
+        thread(name = "dongle-video-watch", isDaemon = true) {
+            Thread.sleep(8000)
+            if (car == null && !sock.isClosed) {
+                L.w("dongle", "no video channel 8 s after start (stage ${session.stage}), reconnecting")
+                runCatching { sock.close() }
+            }
+        }
         try {
             session.run()
         } finally {
@@ -351,6 +366,7 @@ class DongleService : Service() {
         return result.get(60, TimeUnit.SECONDS)
     }
 
+    @Volatile private var aclAt = 0L
     private val wake = Object()
     private var woken = false
 
@@ -361,6 +377,7 @@ class DongleService : Service() {
             val d = i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java) ?: return
             val name = runCatching { d.name }.getOrNull() ?: return
             if (!name.contains("auto", ignoreCase = true)) return
+            aclAt = System.currentTimeMillis()
             L.i("dongle", "Bluetooth connected: $name, trying now")
             synchronized(wake) { woken = true; wake.notifyAll() }
         }

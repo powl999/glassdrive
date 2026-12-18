@@ -75,6 +75,7 @@ class CarDisplay(
             // encoder's low-latency path (no reordering/lookahead buffering) cut end-to-end lag.
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
             setInteger(MediaFormat.KEY_LATENCY, 1)
+            setInteger(MediaFormat.KEY_PRIORITY, 0)   // real-time encoder scheduling
         }
         val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -154,7 +155,7 @@ class CarDisplay(
     fun touch(action: Int, actionIndex: Int, pointers: List<Triple<Int, Int, Int>>, touchW: Int, touchH: Int) {
         val sx = if (touchW > 0) width.toFloat() / touchW else 1f
         val sy = if (touchH > 0) height.toFloat() / touchH else 1f
-        main.post {
+        main.postAtFrontOfQueue {   // touch before queued UI work: shorter touch → picture path
             val now = SystemClock.uptimeMillis()
             if (action == MotionEvent.ACTION_DOWN) downTime = now
             val props = Array(pointers.size) { MotionEvent.PointerProperties().apply { id = pointers[it].first; toolType = MotionEvent.TOOL_TYPE_FINGER } }

@@ -499,14 +499,13 @@ class CarShell(ctx: Context, startPage: String) : FrameLayout(ctx) {
      * in the grid it goes back to the map; anywhere else it opens the grid. Long press: always the grid.
      */
     private fun gridTap() {
+        // Paul 18.12.: one button, one cycle — map fullscreen → music card → app grid → map fullscreen
         when {
-            current == PAGE_APPS -> goHome()
-            current == PAGE_HOME && (sideApp != null || !cardHidden) -> {
-                if (sideApp != null) closeSideApp()
-                cardHidden = true; layoutSide()
-                if (!gridHintShown) { gridHintShown = true; hint("Karte im Vollbild · lang drücken: alle Apps", R.drawable.gd_grid) }
+            current == PAGE_APPS -> {
+                goHome(); cardHidden = true; layoutSide()
+                if (!gridHintShown) { gridHintShown = true; hint("Karte im Vollbild · nochmal tippen: Musik", R.drawable.gd_grid) }
             }
-            current == PAGE_HOME -> { cardHidden = false; layoutSide() }
+            current == PAGE_HOME && cardHidden && sideApp == null -> { cardHidden = false; layoutSide() }
             else -> show(PAGE_APPS)
         }
     }

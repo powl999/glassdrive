@@ -205,15 +205,32 @@ object CarAudio {
         if (!prefs.contains("volume")) prefs.edit().putInt("volume", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)).commit()
         runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0) }
         log("car audio: phone speaker muted")
+        // car back within 90 s of a drop: continue the music we paused at the disconnect
+        val pausedAt = prefs.getLong("pausedAt", 0)
+        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt < 90_000) { mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PLAY); log("car audio: music resumed") }
+        prefs.edit().remove("pausedAt").apply()
     }
 
     fun restorePhone(ctx: android.content.Context) {
         val prefs = ctx.getSharedPreferences(PREFS, 0)
         if (!prefs.contains("volume")) return
         val v = prefs.getInt("volume", 7)
+        // like Android Auto: car gone -> music pauses (18.12.: it kept playing on the phone)
+        val am = ctx.getSystemService(android.media.AudioManager::class.java)
+        if (am.isMusicActive) {
+            mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+            prefs.edit().putLong("pausedAt", System.currentTimeMillis()).apply()
+            log("car audio: music paused")
+            for (i in 0 until 10) { if (!am.isMusicActive) break; Thread.sleep(50) }   // before the speaker comes back
+        }
         runCatching { ctx.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0) }
         prefs.edit().remove("volume").commit()
         log("car audio: phone volume restored to $v")
+    }
+
+    private fun mediaKey(am: android.media.AudioManager, code: Int) = runCatching {
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
     }
 
     /** Release the projection too (session over). */
