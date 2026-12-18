@@ -338,3 +338,9 @@ Karte bei gesperrtem Handy über VirtualDevice verifiziert (Handy-Display bleibt
   jede Verbindung scheiterte (Log 19.12. 00:01–00:18). `VpnPause` pausiert Tailscale über dessen
   eigenen Intent `DISCONNECT_VPN`, solange das Auto verbunden ist, und schaltet es 2 min nach der
   letzten Sitzung wieder ein.
+- **2.10.14 (19.12., am PC geprüft):** Tailscale an → GlassDrive pausiert es, Bild nach 6,1 s, nur
+  `mediaStart`, kein `naviStart`. Tailscale geht 2 min nach dem ersten Sitzungsende wieder an
+  (gemessen 00:36:31 → 00:38:31); gescheiterte Folgeversuche schieben das nicht mehr hinaus, nur eine
+  echte Verbindung bricht es ab. EPERM mitten in den TCP-Versuchen (Tailscale verbindet neu) → erneut
+  pausieren statt abbrechen. Befund: Spotify-Ton lässt sich nicht mitschneiden (stumm, Spotify
+  sperrt Playback-Capture); Melo funktioniert.

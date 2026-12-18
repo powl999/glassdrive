@@ -28,7 +28,6 @@ object VpnPause {
 
     /** Before connecting to the dongle: no VPN, or it is paused now. False when a VPN stays in the way. */
     fun clear(ctx: Context): Boolean {
-        resumeAt = 0
         if (!vpnActive(ctx)) return true
         if (!installed(ctx)) { L.w("dongle", "a VPN blocks the dongle's Wi-Fi: exclude GlassDrive in the VPN app"); return false }
         L.i("dongle", "Tailscale blocks the dongle's Wi-Fi: pausing it while the car is connected")
@@ -39,15 +38,19 @@ object VpnPause {
         return !vpnActive(ctx)
     }
 
+    /** The car is connected: a pending switch-back is off (only a real session cancels it, not attempts). */
+    fun connected() { resumeAt = 0 }
+
     /** A session ended: switch Tailscale back on unless the car comes back within [RESUME_AFTER_MS]. */
     fun sessionEnded(ctx: Context) {
-        if (!paused) return
+        // the first end counts: failed attempts afterwards (dongle on, no radio) must not push it back
+        if (!paused || resumeAt != 0L) return
         val at = System.currentTimeMillis() + RESUME_AFTER_MS
         resumeAt = at
         val app = ctx.applicationContext
         Thread({
             Thread.sleep(RESUME_AFTER_MS)
-            if (paused && resumeAt == at) { paused = false; send(app, "CONNECT_VPN"); L.i("dongle", "car gone: Tailscale back on") }
+            if (paused && resumeAt == at) { paused = false; resumeAt = 0; send(app, "CONNECT_VPN"); L.i("dongle", "car gone: Tailscale back on") }
         }, "vpn-resume").apply { isDaemon = true }.start()
     }
 

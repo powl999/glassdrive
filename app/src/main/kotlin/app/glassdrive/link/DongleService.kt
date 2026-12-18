@@ -235,7 +235,11 @@ class DongleService : Service() {
         var attempt = 0
         while (sock == null) {
             attempt++
-            val s = network.socketFactory.createSocket()
+            // Tailscale can come back on during the attempts (reconnect): EPERM then, pause it again
+            val s = try { network.socketFactory.createSocket() } catch (e: java.net.SocketException) {
+                if (e.message?.contains("EPERM") == true && attempt <= 3 && VpnPause.clear(this)) continue
+                throw e
+            }
             try { s.connect(InetSocketAddress(t.ip, t.port), 5000); sock = s }
             catch (e: java.io.IOException) {
                 runCatching { s.close() }
@@ -255,6 +259,7 @@ class DongleService : Service() {
         if (target == null) ch.write(WirelessBootstrap.START_RESPONSE, WirelessBootstrap.startResponse(t))
         ch.write(WirelessBootstrap.CONNECT_STATUS, WirelessBootstrap.connectStatus())
         L.i("dongle", "TCP connected, starting AAP")
+        VpnPause.connected()
         Status.set(Status.State.HANDSHAKE, "Dongle: ${t.ip}:${t.port}")
         // keep serving the Bluetooth channel during the session (the HU pings over it)
         thread(name = "rfcomm-keepalive", isDaemon = true) {
